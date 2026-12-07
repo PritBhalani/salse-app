@@ -1,10 +1,11 @@
 import axios from 'axios';
 
-export const BASE_URL = 'https://salse-app.onrender.com/api';
+export const BASE_URL =
+  process.env.EXPO_PUBLIC_API_URL || 'https://salse-app.onrender.com/api';
 
 export const mobileAPI = axios.create({
   baseURL: BASE_URL,
-  timeout: 60000, // 60s timeout for Render cold start
+  timeout: 60000, // 60s timeout for cold starts
   headers: {
     'Accept': 'application/json',
     'Content-Type': 'application/json',
@@ -12,7 +13,7 @@ export const mobileAPI = axios.create({
 });
 
 let authToken = null;
-let activeDeviceId = 'DEVICE_ANDROID_SM_G998B';
+let activeDeviceId = null;
 
 export const setAuthToken = (token) => {
   authToken = token;

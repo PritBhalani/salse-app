@@ -210,9 +210,9 @@ class QueryBuilder {
 
   _populateItem(item, field, selectStr) {
     if (!item) return item;
+    const rawVal = item[field];
+    if (!rawVal) return item;
     const cloned = { ...item };
-    const rawVal = cloned[field];
-    if (!rawVal) return cloned;
 
     const targetId = (rawVal._id || rawVal).toString();
 

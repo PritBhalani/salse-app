@@ -7,7 +7,10 @@ import helmet from 'helmet';
 import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import mongoSanitize from 'express-mongo-sanitize';
+import jwt from 'jsonwebtoken';
 import { connectDB } from './config/db.js';
+import { getJwtSecret } from './config/jwt.js';
+import { User } from './models/User.js';
 
 // Route imports
 import authRoutes from './routes/authRoutes.js';
@@ -21,6 +24,7 @@ import callingSheetRoutes from './routes/callingSheetRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 import imageRoutes from './routes/imageRoutes.js';
 import categoryRoutes from './routes/categoryRoutes.js';
+import miracleRoutes from './routes/miracleRoutes.js';
 import { Media } from './models/Media.js';
 
 const app = express();
@@ -29,15 +33,75 @@ const server = http.createServer(app);
 // Trust first proxy for cloud platforms (Render, AWS, DigitalOcean)
 app.set('trust proxy', 1);
 
+const configuredOrigins = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+const isAllowedOrigin = (origin, hostHeader) => {
+  if (!origin) return true; // Mobile apps, curl, same-origin GETs
+  if (configuredOrigins.includes(origin)) return true;
+  if (hostHeader) {
+    try {
+      const parsed = new URL(origin);
+      if (parsed.host === hostHeader) return true;
+    } catch {
+      return false;
+    }
+  }
+  if (process.env.NODE_ENV !== 'production') {
+    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+      return true;
+    }
+  }
+  return false;
+};
+
 // Socket.io for Real-Time Warehouse Alerts
 const io = new SocketIOServer(server, {
   cors: {
-    origin: '*',
+    origin: (origin, callback) => {
+      if (isAllowedOrigin(origin, null) || configuredOrigins.length === 0) {
+        return callback(null, true);
+      }
+      return callback(new Error('Origin not allowed by Socket.io CORS'));
+    },
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
+  },
+  allowRequest: (req, callback) => {
+    const origin = req.headers.origin;
+    const host = req.headers.host;
+    callback(null, isAllowedOrigin(origin, host));
   },
 });
 
 app.set('io', io);
+
+// Authenticate Socket.io connections via JWT
+io.use(async (socket, next) => {
+  try {
+    const rawAuth =
+      socket.handshake.auth?.token ||
+      socket.handshake.headers?.authorization ||
+      '';
+    const token = rawAuth.startsWith('Bearer ') ? rawAuth.slice(7) : rawAuth;
+
+    if (!token) {
+      return next(new Error('Authentication token required'));
+    }
+
+    const decoded = jwt.verify(token, getJwtSecret());
+    const user = await User.findById(decoded.id).select('-password');
+    if (!user || !user.isActive) {
+      return next(new Error('User unauthorized or inactive'));
+    }
+
+    socket.user = user;
+    next();
+  } catch (err) {
+    next(new Error('Invalid authentication token'));
+  }
+});
 
 // Enterprise Security Headers
 app.use(
@@ -54,8 +118,18 @@ app.use(compression());
 // NoSQL Query Injection Sanitization
 app.use(mongoSanitize());
 
-// Middleware
-app.use(cors());
+// CORS Middleware (same-origin, native mobile, and configured origins)
+app.use(
+  cors((req, callback) => {
+    const origin = req.headers.origin;
+    const host = req.get('host');
+    if (isAllowedOrigin(origin, host)) {
+      callback(null, { origin: true, credentials: true });
+    } else {
+      callback(new Error(`Origin ${origin} not allowed by CORS`));
+    }
+  })
+);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -157,14 +231,17 @@ app.use('/api/calling-sheet', callingSheetRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/images', imageRoutes);
 app.use('/api/categories', categoryRoutes);
+app.use('/api/miracle', miracleRoutes);
 
-// Socket.io connection logic
+// Socket.io connection logic (authenticated users only)
 io.on('connection', (socket) => {
-  console.log(`🔌 Client connected to Socket.io: ${socket.id}`);
+  console.log(`🔌 Client connected to Socket.io: ${socket.id} (${socket.user?.role})`);
 
   socket.on('join:warehouse', () => {
-    socket.join('warehouse');
-    console.log(`📦 Socket ${socket.id} joined warehouse room`);
+    if (socket.user && (socket.user.role === 'ADMIN' || socket.user.role === 'WAREHOUSE')) {
+      socket.join('warehouse');
+      console.log(`📦 Socket ${socket.id} joined warehouse room`);
+    }
   });
 
   socket.on('disconnect', () => {

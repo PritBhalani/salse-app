@@ -2,12 +2,13 @@ import { Order } from '../models/Order.js';
 import { Shop } from '../models/Shop.js';
 import { Product } from '../models/Product.js';
 import { Payment } from '../models/Payment.js';
+import { getNextSequence } from '../models/Counter.js';
 
-// Helper to generate order numbers like ORD-2026-0001
+// Helper to generate atomic order numbers like ORD-2026-0001
 const generateOrderNumber = async () => {
-  const count = await Order.countDocuments();
   const year = new Date().getFullYear();
-  return `ORD-${year}-${(count + 1).toString().padStart(4, '0')}`;
+  const seq = await getNextSequence(`order_${year}`, () => Order.countDocuments());
+  return `ORD-${year}-${seq.toString().padStart(4, '0')}`;
 };
 
 // @desc    Create new order (Salesman or Admin)
@@ -16,8 +17,13 @@ export const createOrder = async (req, res) => {
   try {
     const { shopId, billType, items, dispatchNotes, orderChannel, isWithoutVisit } = req.body;
     const salesmanId = req.user._id;
+    const resolvedBillType = billType || 'NON_GST';
 
-    if (!shopId || !items || items.length === 0) {
+    if (!['GST', 'NON_GST'].includes(resolvedBillType)) {
+      return res.status(400).json({ success: false, message: 'Invalid billType (must be GST or NON_GST)' });
+    }
+
+    if (!shopId || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ success: false, message: 'Shop and order items are required' });
     }
 
@@ -30,6 +36,7 @@ export const createOrder = async (req, res) => {
     let subtotal = 0;
     let gstTotal = 0;
     const orderItems = [];
+    const productsToSave = [];
 
     for (const item of items) {
       const product = await Product.findById(item.productId);
@@ -38,12 +45,36 @@ export const createOrder = async (req, res) => {
       }
 
       const quantity = parseInt(item.quantity, 10);
+      if (!Number.isInteger(quantity) || quantity <= 0) {
+        return res.status(400).json({ success: false, message: `Invalid quantity for "${product.name}"` });
+      }
+
+      if (product.isOutOfStock) {
+        return res.status(400).json({ success: false, message: `"${product.name}" is currently marked Out of Stock` });
+      }
+
+      const variantName = item.variantName || '';
+      let matchedVariant = null;
+      if (product.hasVariants && variantName && product.variants?.length > 0) {
+        matchedVariant = product.variants.find((vr) => vr.size === variantName);
+        if (matchedVariant && matchedVariant.isOutOfStock) {
+          return res.status(400).json({
+            success: false,
+            message: `"${product.name} (${variantName})" is currently Out of Stock`,
+          });
+        }
+      }
+
       const boxCount = item.boxCount || Math.floor(quantity / (product.boxQuantity || 1));
       const price = item.customPrice !== undefined ? parseFloat(item.customPrice) : product.basePrice;
+      if (!Number.isFinite(price) || price < 0) {
+        return res.status(400).json({ success: false, message: `Invalid price for "${product.name}"` });
+      }
+
       const itemSubtotal = quantity * price;
 
       let itemGst = 0;
-      if (billType === 'GST') {
+      if (resolvedBillType === 'GST') {
         const gstPct = product.gstPercentage || 18;
         itemGst = Math.round((itemSubtotal * gstPct) / 100);
       }
@@ -51,7 +82,6 @@ export const createOrder = async (req, res) => {
       subtotal += itemSubtotal;
       gstTotal += itemGst;
 
-      const variantName = item.variantName || '';
       const itemSku = item.sku || product.sku || '';
 
       orderItems.push({
@@ -62,24 +92,25 @@ export const createOrder = async (req, res) => {
         quantity,
         boxCount,
         price,
-        gstPercentage: billType === 'GST' ? product.gstPercentage : 0,
+        gstPercentage: resolvedBillType === 'GST' ? product.gstPercentage : 0,
         gstAmount: itemGst,
         subtotal: itemSubtotal + itemGst,
       });
 
-      // Deduct stock quantity (and variant stock if present)
+      // Stage stock deduction (saved only after all items validate)
       product.stockQuantity = Math.max(0, product.stockQuantity - quantity);
-      if (product.hasVariants && variantName && product.variants?.length > 0) {
-        const v = product.variants.find((vr) => vr.size === variantName);
-        if (v) {
-          v.stockQuantity = Math.max(0, (v.stockQuantity || 0) - quantity);
-          if (v.stockQuantity === 0) v.isOutOfStock = true;
-        }
+      if (matchedVariant) {
+        matchedVariant.stockQuantity = Math.max(0, (matchedVariant.stockQuantity || 0) - quantity);
+        if (matchedVariant.stockQuantity === 0) matchedVariant.isOutOfStock = true;
       }
       if (product.stockQuantity === 0) {
         product.isOutOfStock = true;
       }
-      await product.save();
+      productsToSave.push(product);
+    }
+
+    for (const prod of productsToSave) {
+      await prod.save();
     }
 
     const totalAmount = subtotal + gstTotal;
@@ -92,7 +123,7 @@ export const createOrder = async (req, res) => {
       orderNumber,
       shop: shop._id,
       salesman: salesmanId,
-      billType: billType || 'NON_GST',
+      billType: resolvedBillType,
       items: orderItems,
       subtotal,
       gstTotal,
@@ -104,7 +135,7 @@ export const createOrder = async (req, res) => {
     });
 
     // Update Shop Dual Ledger balance
-    if (billType === 'GST') {
+    if (resolvedBillType === 'GST') {
       shop.gstBalance += totalAmount;
     } else {
       shop.nonGstBalance += totalAmount;
@@ -117,10 +148,10 @@ export const createOrder = async (req, res) => {
       .populate('shop', 'shopName ownerName phone city address')
       .populate('salesman', 'name phone');
 
-    // Emit real-time notification to Warehouse department
+    // Emit real-time notification to Warehouse department room
     const io = req.app.get('io');
     if (io) {
-      io.emit('order:new', {
+      io.to('warehouse').emit('order:new', {
         orderId: populatedOrder._id,
         orderNumber: populatedOrder.orderNumber,
         shopName: populatedOrder.shop.shopName,
@@ -187,6 +218,14 @@ export const getOrderById = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Order not found' });
     }
 
+    if (req.user?.role === 'SHOP_OWNER') {
+      const ownShopId = req.user.shopId?._id?.toString() || req.user.shopId?.toString();
+      const orderShopId = order.shop?._id?.toString() || order.shop?.toString();
+      if (!ownShopId || orderShopId !== ownShopId) {
+        return res.status(403).json({ success: false, message: 'Not authorized to view this order' });
+      }
+    }
+
     res.json({ success: true, order });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -212,6 +251,15 @@ export const updateOrderStatus = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Order not found' });
     }
 
+    if (order.status === 'CANCELLED') {
+      return res.status(400).json({
+        success: false,
+        message: 'Cancelled orders cannot change status',
+      });
+    }
+
+    const isCancelling = status === 'CANCELLED' && order.status !== 'CANCELLED';
+
     order.status = status;
     if (dispatchNotes) order.dispatchNotes = dispatchNotes;
     if (status === 'DISPATCHED') order.dispatchedAt = new Date();
@@ -219,14 +267,45 @@ export const updateOrderStatus = async (req, res) => {
 
     await order.save();
 
+    // Restore product stock and reverse shop ledger balance when an order is cancelled
+    if (isCancelling) {
+      for (const item of order.items) {
+        const product = await Product.findById(item.product);
+        if (product) {
+          product.stockQuantity = (product.stockQuantity || 0) + item.quantity;
+          if (product.stockQuantity > 0) {
+            product.isOutOfStock = false;
+          }
+          if (product.hasVariants && item.variantName && product.variants?.length > 0) {
+            const v = product.variants.find((vr) => vr.size === item.variantName);
+            if (v) {
+              v.stockQuantity = (v.stockQuantity || 0) + item.quantity;
+              if (v.stockQuantity > 0) v.isOutOfStock = false;
+            }
+          }
+          await product.save();
+        }
+      }
+
+      const shopDoc = await Shop.findById(order.shop?._id || order.shop);
+      if (shopDoc) {
+        if (order.billType === 'GST') {
+          shopDoc.gstBalance = Math.max(0, (shopDoc.gstBalance || 0) - order.totalAmount);
+        } else {
+          shopDoc.nonGstBalance = Math.max(0, (shopDoc.nonGstBalance || 0) - order.totalAmount);
+        }
+        await shopDoc.save();
+      }
+    }
+
     // Real-time socket emit
     const io = req.app.get('io');
     if (io) {
-      io.emit('order:status_updated', {
+      io.to('warehouse').emit('order:status_updated', {
         orderId: order._id,
         orderNumber: order.orderNumber,
         status: order.status,
-        shopName: order.shop.shopName,
+        shopName: order.shop?.shopName,
       });
     }
 

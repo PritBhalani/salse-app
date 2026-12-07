@@ -29,6 +29,8 @@ import {
   Menu,
 } from 'lucide-react';
 
+const showSimulator = !import.meta.env.PROD || import.meta.env.VITE_ENABLE_SIMULATOR === 'true';
+
 const MainLayout = () => {
   const { user, loading } = useAuth();
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -87,7 +89,7 @@ const MainLayout = () => {
             {activeTab === 'shops' && <ShopsLedgerPage />}
             {activeTab === 'salesman-ledger' && <SalesmanPortfolioPage />}
             {activeTab === 'tracking' && <SalesmanTrackingPage />}
-            {activeTab === 'simulator' && <MobileSimulatorPage />}
+            {showSimulator && activeTab === 'simulator' && <MobileSimulatorPage />}
           </div>
         </main>
       </div>

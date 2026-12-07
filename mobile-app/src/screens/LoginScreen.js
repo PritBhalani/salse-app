@@ -13,23 +13,16 @@ import {
   ScrollView,
 } from 'react-native';
 import { mobileAPI, setAuthToken, setDeviceId } from '../config/api';
-import { saveUserSession, getUserSession } from '../utils/offlineSync';
+import { saveUserSession, getUserSession, getOrCreateInstallDeviceId } from '../utils/offlineSync';
 
 export const LoginScreen = ({ onLoginSuccess }) => {
-  const [phone, setPhone] = useState('9898033333'); // Default Ramesh Salesman
-  const [password, setPassword] = useState('sales123');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [selectedRole, setSelectedRole] = useState('SALESMAN');
 
-  const handleQuickFill = (role) => {
+  const handleSelectRole = (role) => {
     setSelectedRole(role);
-    if (role === 'SALESMAN') {
-      setPhone('9898033333');
-      setPassword('sales123');
-    } else {
-      setPhone('9898055555');
-      setPassword('shop123');
-    }
   };
 
   const handleLogin = async () => {
@@ -40,19 +33,18 @@ export const LoginScreen = ({ onLoginSuccess }) => {
 
     setLoading(true);
     try {
+      const installDeviceId = await getOrCreateInstallDeviceId();
+      setDeviceId(installDeviceId);
+
       const res = await mobileAPI.post('/auth/login', {
-        phone,
+        phone: phone.trim(),
         password,
-        deviceId: 'DEVICE_ANDROID_SM_G998B',
+        deviceId: installDeviceId,
       });
 
       if (res.data.success) {
         setAuthToken(res.data.token);
-        if (res.data.user?.deviceId) {
-          setDeviceId(res.data.user.deviceId);
-        } else {
-          setDeviceId('DEVICE_ANDROID_SM_G998B');
-        }
+        setDeviceId(res.data.user?.deviceId || installDeviceId);
         await saveUserSession(res.data.user, res.data.token);
         onLoginSuccess(res.data.user);
       }
@@ -98,11 +90,11 @@ export const LoginScreen = ({ onLoginSuccess }) => {
         <Text style={styles.title}>SHIVAM MARKETING</Text>
         <Text style={styles.subtitle}>Bath Accessories Wholesale & Field Sales</Text>
 
-        {/* Quick Role Fill Tabs */}
+        {/* Role Mode Tabs */}
         <View style={styles.tabContainer}>
           <TouchableOpacity
             style={[styles.tabButton, selectedRole === 'SALESMAN' && styles.tabButtonActive]}
-            onPress={() => handleQuickFill('SALESMAN')}
+            onPress={() => handleSelectRole('SALESMAN')}
           >
             <Text style={[styles.tabText, selectedRole === 'SALESMAN' && styles.tabTextActive]}>
               Salesman
@@ -111,7 +103,7 @@ export const LoginScreen = ({ onLoginSuccess }) => {
 
           <TouchableOpacity
             style={[styles.tabButton, selectedRole === 'SHOP_OWNER' && styles.tabButtonActive]}
-            onPress={() => handleQuickFill('SHOP_OWNER')}
+            onPress={() => handleSelectRole('SHOP_OWNER')}
           >
             <Text style={[styles.tabText, selectedRole === 'SHOP_OWNER' && styles.tabTextActive]}>
               Shop Owner

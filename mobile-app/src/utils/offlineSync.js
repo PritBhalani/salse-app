@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Storage Keys
 const KEYS = {
+  DEVICE_ID: '@salase_device_id',
   USER_SESSION: '@salase_user_session',
   AUTH_TOKEN: '@salase_auth_token',
   CATALOG_CACHE: '@salase_catalog_cache',
@@ -11,6 +12,21 @@ const KEYS = {
   OUTBOX_PAYMENTS: '@salase_outbox_payments',
   OUTBOX_VISITS: '@salase_outbox_visits',
   LAST_SYNC_TIME: '@salase_last_sync_time',
+};
+
+export const getOrCreateInstallDeviceId = async () => {
+  try {
+    let deviceId = await AsyncStorage.getItem(KEYS.DEVICE_ID);
+    if (!deviceId) {
+      const rand = Math.random().toString(36).slice(2, 10).toUpperCase();
+      deviceId = `DEV-${Date.now().toString(36).toUpperCase()}-${rand}`;
+      await AsyncStorage.setItem(KEYS.DEVICE_ID, deviceId);
+    }
+    return deviceId;
+  } catch (err) {
+    console.warn('Error getting device ID:', err.message);
+    return `DEV-FALLBACK-${Date.now()}`;
+  }
 };
 
 // =========================================================================
@@ -232,7 +248,8 @@ export const syncOutboxToServer = async (mobileAPI) => {
           await mobileAPI.post('/orders', {
             shopId: o.shopId,
             billType: o.billType,
-            channel: o.channel || 'IN_PERSON_BEAT',
+            orderChannel: o.orderChannel || o.channel || 'IN_PERSON_BEAT',
+            isWithoutVisit: Boolean(o.isWithoutVisit),
             items: o.items,
             dispatchNotes: `[Offline Order synced at ${new Date().toLocaleTimeString()}] ${o.dispatchNotes || ''}`,
           });

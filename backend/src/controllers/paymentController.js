@@ -1,11 +1,12 @@
 import { Payment } from '../models/Payment.js';
 import { Shop } from '../models/Shop.js';
 import { User } from '../models/User.js';
+import { getNextSequence } from '../models/Counter.js';
 
 const generateReceiptNumber = async () => {
-  const count = await Payment.countDocuments();
   const year = new Date().getFullYear();
-  return `RCP-${year}-${(count + 1).toString().padStart(4, '0')}`;
+  const seq = await getNextSequence(`receipt_${year}`, () => Payment.countDocuments());
+  return `RCP-${year}-${seq.toString().padStart(4, '0')}`;
 };
 
 // @desc    Record new payment collection (Salesman / Admin)
@@ -29,8 +30,22 @@ export const recordPayment = async (req, res) => {
 
     const salesmanId = req.user._id;
 
-    if (!shopId || !amount || !billType) {
+    if (!shopId || amount === undefined || !billType) {
       return res.status(400).json({ success: false, message: 'Shop, amount and billType are required' });
+    }
+
+    if (!['GST', 'NON_GST'].includes(billType)) {
+      return res.status(400).json({ success: false, message: 'Invalid billType (must be GST or NON_GST)' });
+    }
+
+    const paymentMode = mode || 'CASH';
+    if (!['CASH', 'CHEQUE', 'UPI', 'BANK_TRANSFER'].includes(paymentMode)) {
+      return res.status(400).json({ success: false, message: 'Invalid payment mode' });
+    }
+
+    const parsedAmount = parseFloat(amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      return res.status(400).json({ success: false, message: 'Payment amount must be greater than zero' });
     }
 
     const shop = await Shop.findById(shopId);
@@ -38,7 +53,6 @@ export const recordPayment = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Shop not found' });
     }
 
-    const parsedAmount = parseFloat(amount);
     const receiptNumber = await generateReceiptNumber();
 
     const channel = collectionChannel || (isWithoutVisit ? 'PHONE_COLLECTION' : 'IN_PERSON_BEAT');
@@ -50,7 +64,7 @@ export const recordPayment = async (req, res) => {
       salesman: salesmanId,
       billType,
       amount: parsedAmount,
-      mode: mode || 'CASH',
+      mode: paymentMode,
       chequeNumber,
       chequeBank,
       chequeDate: chequeDate || null,
@@ -71,7 +85,7 @@ export const recordPayment = async (req, res) => {
     await shop.save();
 
     // If collected in cash, update salesman's cash-in-hand wallet
-    if (mode === 'CASH') {
+    if (paymentMode === 'CASH') {
       await User.findByIdAndUpdate(salesmanId, {
         $inc: { cashInHand: parsedAmount },
       });
@@ -134,7 +148,10 @@ export const settleSalesmanCash = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Salesman not found' });
     }
 
-    const settleAmount = amount ? parseFloat(amount) : salesman.cashInHand;
+    const settleAmount = amount !== undefined && amount !== '' ? parseFloat(amount) : salesman.cashInHand;
+    if (!Number.isFinite(settleAmount) || settleAmount <= 0) {
+      return res.status(400).json({ success: false, message: 'Settlement amount must be greater than zero' });
+    }
 
     // Mark pending cash payments as settled
     await Payment.updateMany(

@@ -9,8 +9,6 @@ import {
   ShieldCheck,
   Eye,
   EyeOff,
-  User,
-  Package,
 } from 'lucide-react';
 
 export const LoginPage = () => {
@@ -38,12 +36,6 @@ export const LoginPage = () => {
     } else {
       toast.success('Welcome to Shivam Marketing Admin Portal!', 'Logged In');
     }
-  };
-
-  const handleQuickLogin = (quickPhone, quickPass) => {
-    setPhone(quickPhone);
-    setPassword(quickPass);
-    login(quickPhone, quickPass);
   };
 
   return (
@@ -92,7 +84,7 @@ export const LoginPage = () => {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. 7874492405 or vivekbhalani74@gmail.com"
+                  placeholder="Enter registered phone or email"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl pl-10 pr-4 py-2.5 text-xs focus:outline-none focus:border-sky-500 font-mono tracking-wider"
@@ -139,38 +131,6 @@ export const LoginPage = () => {
               )}
             </button>
           </form>
-
-          {/* Quick Demo Credentials for Testing */}
-          <div className="pt-4 border-t border-slate-800/80 space-y-2">
-            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block text-center">
-              Quick 1-Click Login
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('7874492405', 'admin123')}
-                className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-sky-500 text-left transition-all group"
-              >
-                <div className="flex items-center gap-1.5 text-white font-bold text-xs group-hover:text-sky-400">
-                  <User className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Boss / Vivek</span>
-                </div>
-                <div className="text-[10px] text-slate-500 font-mono mt-0.5">7874492405</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('9898022222', 'warehouse123')}
-                className="p-2.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-indigo-500 text-left transition-all group"
-              >
-                <div className="flex items-center gap-1.5 text-white font-bold text-xs group-hover:text-indigo-400">
-                  <Package className="w-3.5 h-3.5 text-indigo-400" />
-                  <span>Warehouse</span>
-                </div>
-                <div className="text-[10px] text-slate-500 font-mono mt-0.5">9898022222</div>
-              </button>
-            </div>
-          </div>
         </div>
 
         {/* Footer info */}

@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 
 export const Navbar = ({ onOpenMobileMenu }) => {
-  const { user, loginAs, logout } = useAuth();
+  const { user, logout } = useAuth();
   const { isConnected } = useSocket();
 
   return (
@@ -58,28 +58,9 @@ export const Navbar = ({ onOpenMobileMenu }) => {
             <span className="hidden xs:inline">{isConnected ? 'LIVE SYNC' : 'OFFLINE'}</span>
           </div>
 
-          {/* Quick Role Switcher (Admin vs Warehouse - Desktop/Tablet) */}
-          <div className="hidden sm:flex items-center bg-slate-800 p-1 rounded-lg border border-slate-700 text-xs">
-            <button
-              onClick={() => loginAs('ADMIN')}
-              className={`px-3 py-1 rounded-md font-medium transition-all ${
-                user?.role === 'ADMIN'
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              👑 Boss
-            </button>
-            <button
-              onClick={() => loginAs('WAREHOUSE')}
-              className={`px-3 py-1 rounded-md font-medium transition-all ${
-                user?.role === 'WAREHOUSE'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              📦 Warehouse
-            </button>
+          {/* Authenticated Role Badge */}
+          <div className="hidden sm:flex items-center px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-200">
+            {user?.role === 'ADMIN' ? '👑 Boss Mode' : '📦 Warehouse Mode'}
           </div>
 
           {/* Active User Badge & Logout */}

@@ -27,6 +27,9 @@ build/
 *.apk
 *.aab
 
+# Database backups (contain user hashes & business data)
+db_backups/
+
 # OS files
 .DS_Store
 Thumbs.db

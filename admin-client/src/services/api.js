@@ -12,6 +12,19 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error.response?.status;
+    const url = error.config?.url || '';
+    if (status === 401 && !url.includes('/auth/login')) {
+      localStorage.removeItem('salase_token');
+      window.dispatchEvent(new Event('salase:unauthorized'));
+    }
+    return Promise.reject(error);
+  }
+);
+
 export const authAPI = {
   login: (phone, password) => api.post('/auth/login', { phone, password }),
   switchRole: (role) => api.post('/auth/switch-role', { role }),
@@ -85,6 +98,40 @@ export const callingSheetAPI = {
 
 export const visitsAPI = {
   getAll: (params) => api.get('/visits', { params }),
+};
+
+const downloadAuthenticatedExcel = async (endpoint, params, fallbackFilename) => {
+  const res = await api.get(endpoint, {
+    params,
+    responseType: 'blob',
+  });
+  const disposition = res.headers['content-disposition'] || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const filename = match ? match[1] : fallbackFilename;
+
+  const blobUrl = window.URL.createObjectURL(new Blob([res.data]));
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(blobUrl);
+};
+
+export const miracleAPI = {
+  downloadSalesExcel: (billType) =>
+    downloadAuthenticatedExcel(
+      '/miracle/export-sales',
+      billType ? { billType } : {},
+      `Miracle_Sales_${billType || 'ALL'}.xlsx`
+    ),
+  downloadReceiptsExcel: (billType) =>
+    downloadAuthenticatedExcel(
+      '/miracle/export-receipts',
+      billType ? { billType } : {},
+      `Miracle_Receipts_${billType || 'ALL'}.xlsx`
+    ),
 };
 
 export default api;

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { SafeAreaView, StatusBar, StyleSheet, View, Platform, ActivityIndicator } from 'react-native';
-import { setAuthToken } from './src/config/api';
-import { getUserSession, clearUserSession } from './src/utils/offlineSync';
+import { setAuthToken, setDeviceId } from './src/config/api';
+import { getUserSession, clearUserSession, getOrCreateInstallDeviceId } from './src/utils/offlineSync';
 
 // Mobile Screens
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -22,6 +22,8 @@ export default function App() {
   useEffect(() => {
     const restoreSession = async () => {
       try {
+        const installDeviceId = await getOrCreateInstallDeviceId();
+        setDeviceId(installDeviceId);
         const session = await getUserSession();
         if (session.user) {
           if (session.token) setAuthToken(session.token);

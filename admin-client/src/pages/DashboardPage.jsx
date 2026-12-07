@@ -14,14 +14,17 @@ import {
   PhoneCall,
   MapPin,
   RefreshCw,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { ordersAPI, shopsAPI, routesAPI, authAPI, paymentsAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { MiracleExportModal } from '../components/MiracleExportModal';
 
 export const DashboardPage = ({ onNavigate }) => {
   const { user } = useAuth();
   const { toast } = useToast();
+  const [isMiracleModalOpen, setIsMiracleModalOpen] = useState(false);
   const [stats, setStats] = useState({
     totalGstTurnover: 0,
     totalNonGstTurnover: 0,
@@ -114,7 +117,14 @@ export const DashboardPage = ({ onNavigate }) => {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <button
+            onClick={() => setIsMiracleModalOpen(true)}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-lg shadow-emerald-950/30 transition-all active:scale-95"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Miracle Export</span>
+          </button>
           <button
             onClick={() => onNavigate('calling-sheet')}
             className="flex items-center gap-2 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-lg shadow-sky-900/20 transition-all active:scale-95"
@@ -359,6 +369,10 @@ export const DashboardPage = ({ onNavigate }) => {
           </div>
         </div>
       </div>
+      <MiracleExportModal
+        isOpen={isMiracleModalOpen}
+        onClose={() => setIsMiracleModalOpen(false)}
+      />
     </div>
   );
 };

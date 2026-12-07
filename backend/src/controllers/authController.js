@@ -2,46 +2,13 @@ import jwt from 'jsonwebtoken';
 import { User } from '../models/User.js';
 import { Shop } from '../models/Shop.js';
 import { Route } from '../models/Route.js';
+import { getJwtSecret } from '../config/jwt.js';
+import { verifyOrBindSalesmanDevice } from '../middleware/auth.js';
 
 const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET || 'wholesale_secret_key_2026', {
+  return jwt.sign({ id }, getJwtSecret(), {
     expiresIn: '30d',
   });
-};
-
-// @desc    Switch operating role (Admin <-> Warehouse)
-// @route   POST /api/auth/switch-role
-export const switchRole = async (req, res) => {
-  try {
-    const { role } = req.body;
-    if (role !== 'ADMIN' && role !== 'WAREHOUSE') {
-      return res.status(400).json({ success: false, message: 'Invalid role for web portal' });
-    }
-
-    const targetUser = await User.findOne({ role, isActive: true }).sort({ createdAt: 1 });
-    if (!targetUser) {
-      return res.status(404).json({ success: false, message: `No active ${role} account found` });
-    }
-
-    const token = generateToken(targetUser._id);
-    res.json({
-      success: true,
-      token,
-      user: {
-        id: targetUser._id,
-        name: targetUser.name,
-        phone: targetUser.phone,
-        email: targetUser.email,
-        role: targetUser.role,
-        shopId: targetUser.shopId,
-        deviceId: targetUser.deviceId,
-        cashInHand: targetUser.cashInHand,
-        activeCities: targetUser.activeCities,
-      },
-    });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
 };
 
 // @desc    Auth user & get token (supports Phone, Email, Username, or Role)
@@ -65,10 +32,6 @@ export const loginUser = async (req, res) => {
       { name: new RegExp(`^${rawIdentifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
     ];
 
-    if (rawIdentifier.toUpperCase() === 'ADMIN' || rawIdentifier.toUpperCase() === 'WAREHOUSE') {
-      queryOr.push({ role: rawIdentifier.toUpperCase() });
-    }
-
     if (digitsOnly) {
       queryOr.push({ phone: digitsOnly });
     }
@@ -91,10 +54,12 @@ export const loginUser = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Account is deactivated. Please contact admin.' });
     }
 
-    // Handle Salesman Device Binding (auto-binds/updates on valid login)
+    // Enforce Salesman Device Binding
     if (user.role === 'SALESMAN' && deviceId) {
-      user.deviceId = deviceId;
-      await user.save();
+      const deviceCheck = await verifyOrBindSalesmanDevice(user, deviceId);
+      if (!deviceCheck.allowed) {
+        return res.status(403).json({ success: false, message: deviceCheck.message });
+      }
     }
 
     const token = generateToken(user._id);

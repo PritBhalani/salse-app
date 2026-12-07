@@ -11,6 +11,13 @@ export const getShops = async (req, res) => {
     const { city, routeId, search, salesmanLat, salesmanLng } = req.query;
     let filter = { isActive: true };
 
+    if (req.user?.role === 'SHOP_OWNER') {
+      if (!req.user.shopId) {
+        return res.json({ success: true, count: 0, shops: [] });
+      }
+      filter._id = req.user.shopId;
+    }
+
     if (city) {
       filter.city = { $regex: new RegExp(`^${city}$`, 'i') };
     }
@@ -66,6 +73,13 @@ export const getShopById = async (req, res) => {
       .populate('assignedSalesmen', 'name phone');
     if (!shop) {
       return res.status(404).json({ success: false, message: 'Shop not found' });
+    }
+
+    if (req.user?.role === 'SHOP_OWNER') {
+      const ownShopId = req.user.shopId?._id?.toString() || req.user.shopId?.toString();
+      if (!ownShopId || shop._id.toString() !== ownShopId) {
+        return res.status(403).json({ success: false, message: 'Not authorized to view this shop' });
+      }
     }
 
     // Fetch order history with full product items for ledger
@@ -183,6 +197,13 @@ export const updateShop = async (req, res) => {
     if (!shop) {
       return res.status(404).json({ success: false, message: 'Shop not found' });
     }
+
+    if (req.user?.role === 'SHOP_OWNER') {
+      const ownShopId = req.user.shopId?._id?.toString() || req.user.shopId?.toString();
+      if (!ownShopId || shop._id.toString() !== ownShopId) {
+        return res.status(403).json({ success: false, message: 'Not authorized to view this shop' });
+      }
+    }
     res.json({ success: true, shop });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -196,6 +217,13 @@ export const deleteShop = async (req, res) => {
     const shop = await Shop.findByIdAndUpdate(req.params.id, { isActive: false }, { new: true });
     if (!shop) {
       return res.status(404).json({ success: false, message: 'Shop not found' });
+    }
+
+    if (req.user?.role === 'SHOP_OWNER') {
+      const ownShopId = req.user.shopId?._id?.toString() || req.user.shopId?.toString();
+      if (!ownShopId || shop._id.toString() !== ownShopId) {
+        return res.status(403).json({ success: false, message: 'Not authorized to view this shop' });
+      }
     }
 
     // Also deactivate the shop owner account so they can no longer log in
@@ -228,6 +256,13 @@ export const updateSalesmanAssignment = async (req, res) => {
     const shop = await Shop.findById(req.params.id);
     if (!shop) {
       return res.status(404).json({ success: false, message: 'Shop not found' });
+    }
+
+    if (req.user?.role === 'SHOP_OWNER') {
+      const ownShopId = req.user.shopId?._id?.toString() || req.user.shopId?.toString();
+      if (!ownShopId || shop._id.toString() !== ownShopId) {
+        return res.status(403).json({ success: false, message: 'Not authorized to view this shop' });
+      }
     }
 
     const salesman = await User.findById(salesmanId);

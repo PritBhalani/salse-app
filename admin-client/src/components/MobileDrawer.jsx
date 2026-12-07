@@ -17,8 +17,9 @@ import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 
 export const MobileDrawer = ({ isOpen, onClose, activeTab, onTabChange }) => {
-  const { user, loginAs, logout } = useAuth();
+  const { user, logout } = useAuth();
   const { isConnected } = useSocket();
+  const showSimulator = !import.meta.env.PROD || import.meta.env.VITE_ENABLE_SIMULATOR === 'true';
 
   if (!isOpen) return null;
 
@@ -75,13 +76,17 @@ export const MobileDrawer = ({ isOpen, onClose, activeTab, onTabChange }) => {
       badge: 'Ledgers',
       badgeColor: 'bg-violet-500/20 text-violet-300 border-violet-500/30',
     },
-    {
-      id: 'simulator',
-      label: '📱 Mobile App Simulator',
-      icon: Smartphone,
-      badge: 'Interactive',
-      badgeColor: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
-    },
+    ...(showSimulator
+      ? [
+          {
+            id: 'simulator',
+            label: '📱 Mobile App Simulator',
+            icon: Smartphone,
+            badge: 'Interactive',
+            badgeColor: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
+          },
+        ]
+      : []),
   ];
 
   const handleSelectTab = (tabId) => {
@@ -131,33 +136,14 @@ export const MobileDrawer = ({ isOpen, onClose, activeTab, onTabChange }) => {
           </button>
         </div>
 
-        {/* Role Switcher Section */}
-        <div className="p-4 border-b border-slate-800 bg-slate-950/40">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2">
-            Switch Operating Mode
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              onClick={() => loginAs('ADMIN')}
-              className={`py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition-all ${
-                user?.role === 'ADMIN'
-                  ? 'bg-sky-600 border-sky-500 text-white shadow-md shadow-sky-950/50'
-                  : 'bg-slate-800/80 border-slate-700 text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <span>👑 Boss</span>
-            </button>
-            <button
-              onClick={() => loginAs('WAREHOUSE')}
-              className={`py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition-all ${
-                user?.role === 'WAREHOUSE'
-                  ? 'bg-indigo-600 border-indigo-500 text-white shadow-md shadow-indigo-950/50'
-                  : 'bg-slate-800/80 border-slate-700 text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <span>📦 Warehouse</span>
-            </button>
-          </div>
+        {/* Authenticated Role Summary */}
+        <div className="p-4 border-b border-slate-800 bg-slate-950/40 flex items-center justify-between">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Active Access Role
+          </span>
+          <span className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-800 border border-slate-700 text-sky-300">
+            {user?.role === 'ADMIN' ? '👑 Boss (Admin)' : '📦 Warehouse'}
+          </span>
         </div>
 
         {/* Navigation Items (All 8 Modules) */}

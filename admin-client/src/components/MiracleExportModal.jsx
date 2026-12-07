@@ -1,25 +1,37 @@
 import React, { useState } from 'react';
-import { FileSpreadsheet, Download, X, CheckCircle2, AlertCircle } from 'lucide-react';
+import { FileSpreadsheet, Download, X, CheckCircle2 } from 'lucide-react';
 import { miracleAPI } from '../services/api';
+import { useToast } from '../context/ToastContext';
 
 export const MiracleExportModal = ({ isOpen, onClose }) => {
+  const { toast } = useToast();
   const [billType, setBillType] = useState('ALL');
   const [downloading, setDownloading] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleDownloadSales = () => {
+  const handleDownloadSales = async () => {
     setDownloading(true);
-    const url = miracleAPI.downloadSalesExcelUrl(billType === 'ALL' ? '' : billType);
-    window.open(url, '_blank');
-    setTimeout(() => setDownloading(false), 1200);
+    try {
+      await miracleAPI.downloadSalesExcel(billType === 'ALL' ? '' : billType);
+      toast.success('Miracle Sales Excel downloaded', 'Export Ready');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to export sales Excel', 'Export Failed');
+    } finally {
+      setDownloading(false);
+    }
   };
 
-  const handleDownloadReceipts = () => {
+  const handleDownloadReceipts = async () => {
     setDownloading(true);
-    const url = miracleAPI.downloadReceiptsExcelUrl(billType === 'ALL' ? '' : billType);
-    window.open(url, '_blank');
-    setTimeout(() => setDownloading(false), 1200);
+    try {
+      await miracleAPI.downloadReceiptsExcel(billType === 'ALL' ? '' : billType);
+      toast.success('Miracle Receipts Excel downloaded', 'Export Ready');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to export receipts Excel', 'Export Failed');
+    } finally {
+      setDownloading(false);
+    }
   };
 
   return (

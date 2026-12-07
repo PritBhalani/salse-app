@@ -29,6 +29,14 @@ export const AuthProvider = ({ children }) => {
     };
 
     initAuth();
+
+    const handleUnauthorized = () => {
+      setUser(null);
+      setToken(null);
+      setError('Session expired. Please sign in again.');
+    };
+    window.addEventListener('salase:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('salase:unauthorized', handleUnauthorized);
   }, []);
 
   const login = async (phone, password) => {
@@ -58,26 +66,6 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const loginAs = async (role) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await authAPI.switchRole(role);
-      if (res.data.success) {
-        const u = res.data.user;
-        setToken(res.data.token);
-        setUser(u);
-        localStorage.setItem('salase_token', res.data.token);
-        setLoading(false);
-        return true;
-      }
-    } catch (err) {
-      console.warn('Direct switchRole failed, trying role fallback:', err);
-    }
-    // Fallback: login by role name
-    return await login(role, role === 'ADMIN' ? 'admin123' : 'warehouse123');
-  };
-
   const logout = () => {
     setUser(null);
     setToken(null);
@@ -86,7 +74,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, error, login, loginAs, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, error, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

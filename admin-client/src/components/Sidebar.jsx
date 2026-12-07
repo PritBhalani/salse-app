@@ -15,6 +15,7 @@ import { useAuth } from '../context/AuthContext';
 
 export const Sidebar = ({ activeTab, onTabChange }) => {
   const { user } = useAuth();
+  const showSimulator = !import.meta.env.PROD || import.meta.env.VITE_ENABLE_SIMULATOR === 'true';
 
   const navItems = [
     {
@@ -73,14 +74,18 @@ export const Sidebar = ({ activeTab, onTabChange }) => {
       badge: 'Ledgers',
       badgeColor: 'bg-violet-500/20 text-violet-300 border-violet-500/30',
     },
-    {
-      id: 'simulator',
-      label: '📱 Mobile App Simulator',
-      icon: Smartphone,
-      roles: ['ADMIN', 'WAREHOUSE'],
-      badge: 'Interactive',
-      badgeColor: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
-    },
+    ...(showSimulator
+      ? [
+          {
+            id: 'simulator',
+            label: '📱 Mobile App Simulator',
+            icon: Smartphone,
+            roles: ['ADMIN', 'WAREHOUSE'],
+            badge: 'Interactive',
+            badgeColor: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
+          },
+        ]
+      : []),
   ];
 
   return (

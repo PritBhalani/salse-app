@@ -1,17 +1,26 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import { playWarehouseAlert } from '../components/AudioAlert';
+import { useAuth } from './AuthContext';
 
 const SocketContext = createContext();
 
 export const SocketProvider = ({ children }) => {
+  const { token, user } = useAuth();
   const [socket, setSocket] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
   const [alerts, setAlerts] = useState([]);
 
   useEffect(() => {
+    if (!token || !user) {
+      setIsConnected(false);
+      setSocket(null);
+      return undefined;
+    }
+
     const newSocket = io(window.location.origin, {
       transports: ['websocket', 'polling'],
+      auth: { token },
     });
 
     newSocket.on('connect', () => {
@@ -21,6 +30,10 @@ export const SocketProvider = ({ children }) => {
     });
 
     newSocket.on('disconnect', () => {
+      setIsConnected(false);
+    });
+
+    newSocket.on('connect_error', () => {
       setIsConnected(false);
     });
 
@@ -49,7 +62,7 @@ export const SocketProvider = ({ children }) => {
     setSocket(newSocket);
 
     return () => newSocket.close();
-  }, []);
+  }, [token, user]);
 
   const dismissAlert = (id) => {
     setAlerts((prev) => prev.filter((a) => a.id !== id));

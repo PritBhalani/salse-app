@@ -9,11 +9,19 @@ import { Payment } from '../models/Payment.js';
 import { CallingSheetNote } from '../models/CallingSheetNote.js';
 import { getSeedDataset } from './seedData.js';
 
-const MONGODB_URI =
-  process.env.MONGODB_URI ||
-  'mongodb+srv://shivammarketing999_db_user:shivam999@cluster0.zkp0opm.mongodb.net/salase_wholesale?retryWrites=true&w=majority&appName=Cluster0';
+const MONGODB_URI = process.env.MONGODB_URI;
 
 async function runSeed() {
+  if (!MONGODB_URI) {
+    console.error('❌ MONGODB_URI is not set in backend/.env');
+    process.exit(1);
+  }
+
+  if (process.env.ALLOW_DESTRUCTIVE_SEED !== 'true' && !process.argv.includes('--confirm-wipe')) {
+    console.error('❌ Refusing to wipe database without explicit --confirm-wipe flag or ALLOW_DESTRUCTIVE_SEED=true.');
+    process.exit(1);
+  }
+
   console.log(`Connecting to MongoDB Atlas...`);
   await mongoose.connect(MONGODB_URI);
   console.log('🌿 Connected to MongoDB Atlas successfully!');
