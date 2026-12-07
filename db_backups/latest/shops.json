@@ -1,75 +1,5 @@
 [
   {
-    "_id": "6aa57ec376a18b01d0018148",
-    "shopName": "Shri Krishna Hardware & Bath",
-    "ownerName": "Jayeshbhai Shah",
-    "phone": "9898055555",
-    "altPhone": "9825012345",
-    "city": "Morbi",
-    "address": "Shop No 14, Patel Complex, Sanala Road, Morbi",
-    "location": {
-      "latitude": 22.8123,
-      "longitude": 70.8354
-    },
-    "routeId": "6aa57ec376a18b01d001814d",
-    "gstNumber": "24AAACP1234F1Z8",
-    "gstBalance": 24500,
-    "nonGstBalance": 45478,
-    "creditLimit": 200000,
-    "onboardedBy": "6aa57ec376a18b01d0018146",
-    "lastVisitedAt": "2026-09-13T09:01:34.241Z",
-    "isActive": true,
-    "__v": 0,
-    "createdAt": "2026-09-12T16:33:08.912Z",
-    "updatedAt": "2026-09-13T09:01:34.242Z"
-  },
-  {
-    "_id": "6aa57ec376a18b01d0018149",
-    "shopName": "Om Sanitations & Plumbers Hub",
-    "ownerName": "Bhavinbhai Patel",
-    "phone": "9898066666",
-    "city": "Morbi",
-    "address": "Near Old Bus Stand, Ceramic Plaza, Morbi",
-    "location": {
-      "latitude": 22.819,
-      "longitude": 70.841
-    },
-    "routeId": "6aa57ec376a18b01d001814d",
-    "gstNumber": "24BCDE9876H2Z1",
-    "gstBalance": 12000,
-    "nonGstBalance": 26120,
-    "creditLimit": 150000,
-    "onboardedBy": "6aa57ec376a18b01d0018146",
-    "lastVisitedAt": "2026-09-12T20:10:55.085Z",
-    "isActive": true,
-    "__v": 0,
-    "createdAt": "2026-09-12T16:33:08.913Z",
-    "updatedAt": "2026-09-12T20:10:55.085Z"
-  },
-  {
-    "_id": "6aa57ec376a18b01d001814a",
-    "shopName": "Patel Bathware & Tiles Gallery",
-    "ownerName": "Hareshbhai Vaghani",
-    "phone": "9898077777",
-    "city": "Wankaner",
-    "address": "Main Bazaar, Opp. Town Hall, Wankaner",
-    "location": {
-      "latitude": 22.6105,
-      "longitude": 70.9388
-    },
-    "routeId": "6aa57ec376a18b01d001814d",
-    "gstNumber": "24XYZK5555M1Z9",
-    "gstBalance": 0,
-    "nonGstBalance": 18200,
-    "creditLimit": 100000,
-    "onboardedBy": "6aa57ec376a18b01d0018146",
-    "lastVisitedAt": "2026-09-05T16:33:08.755Z",
-    "isActive": true,
-    "__v": 0,
-    "createdAt": "2026-09-12T16:33:08.914Z",
-    "updatedAt": "2026-09-12T16:33:08.914Z"
-  },
-  {
     "_id": "6aa57ec376a18b01d001814b",
     "shopName": "Maruti Plumbing Solutions",
     "ownerName": "Dineshbhai Prajapati",
@@ -116,27 +46,6 @@
     "updatedAt": "2026-09-12T16:33:08.914Z"
   },
   {
-    "_id": "6aa5a2d97f50052048d07879",
-    "shopName": "Vishva",
-    "ownerName": "Raju",
-    "phone": "9635865236",
-    "city": "Morbi",
-    "address": "Shop 50",
-    "location": {
-      "latitude": 22.813,
-      "longitude": 70.836
-    },
-    "routeId": null,
-    "gstBalance": 0,
-    "nonGstBalance": 0,
-    "creditLimit": 150000,
-    "onboardedBy": "6aa57ec376a18b01d0018146",
-    "isActive": false,
-    "createdAt": "2026-09-12T19:07:05.086Z",
-    "updatedAt": "2026-09-13T18:03:13.979Z",
-    "__v": 0
-  },
-  {
     "_id": "6aa5b09b76e85a05443f5b60",
     "shopName": "Any",
     "ownerName": "Any",
@@ -157,5 +66,96 @@
     "updatedAt": "2026-09-12T20:10:41.183Z",
     "__v": 0,
     "lastVisitedAt": "2026-09-12T20:10:41.182Z"
+  },
+  {
+    "_id": "6aa57ec376a18b01d0018148",
+    "shopName": "Shri Krishna Hardware & Bath",
+    "ownerName": "Jayeshbhai Shah",
+    "phone": "9898055555",
+    "altPhone": "9825012345",
+    "city": "Morbi",
+    "address": "Shop No 14, Patel Complex, Sanala Road, Morbi",
+    "location": {
+      "latitude": 22.8123,
+      "longitude": 70.8354
+    },
+    "routeId": "6aa57ec376a18b01d001814d",
+    "gstNumber": "24AAACP1234F1Z8",
+    "gstBalance": 24500,
+    "nonGstBalance": 45627.71,
+    "creditLimit": 200000,
+    "onboardedBy": "6aa57ec376a18b01d0018146",
+    "lastVisitedAt": "2026-09-14T20:47:25.835Z",
+    "isActive": true,
+    "__v": 0,
+    "createdAt": "2026-09-12T16:33:08.912Z",
+    "updatedAt": "2026-09-14T20:47:25.835Z"
+  },
+  {
+    "_id": "6aa57ec376a18b01d001814a",
+    "shopName": "Patel Bathware & Tiles Gallery",
+    "ownerName": "Hareshbhai Vaghani",
+    "phone": "9898077777",
+    "city": "Wankaner",
+    "address": "Main Bazaar, Opp. Town Hall, Wankaner",
+    "location": {
+      "latitude": 22.6105,
+      "longitude": 70.9388
+    },
+    "routeId": "6aa57ec376a18b01d001814d",
+    "gstNumber": "24XYZK5555M1Z9",
+    "gstBalance": 0,
+    "nonGstBalance": 18200,
+    "creditLimit": 100000,
+    "onboardedBy": "6aa57ec376a18b01d0018146",
+    "lastVisitedAt": "2026-09-05T16:33:08.755Z",
+    "isActive": true,
+    "__v": 0,
+    "createdAt": "2026-09-12T16:33:08.914Z",
+    "updatedAt": "2026-09-12T16:33:08.914Z"
+  },
+  {
+    "_id": "6aa57ec376a18b01d0018149",
+    "shopName": "Om Sanitations & Plumbers Hub",
+    "ownerName": "Bhavinbhai Patel",
+    "phone": "9898066666",
+    "city": "Morbi",
+    "address": "Near Old Bus Stand, Ceramic Plaza, Morbi",
+    "location": {
+      "latitude": 22.819,
+      "longitude": 70.841
+    },
+    "routeId": "6aa57ec376a18b01d001814d",
+    "gstNumber": "24BCDE9876H2Z1",
+    "gstBalance": 12000,
+    "nonGstBalance": 26120,
+    "creditLimit": 150000,
+    "onboardedBy": "6aa57ec376a18b01d0018146",
+    "lastVisitedAt": "2026-09-12T20:10:55.085Z",
+    "isActive": true,
+    "__v": 0,
+    "createdAt": "2026-09-12T16:33:08.913Z",
+    "updatedAt": "2026-09-12T20:10:55.085Z"
+  },
+  {
+    "_id": "6aa5a2d97f50052048d07879",
+    "shopName": "Vishva",
+    "ownerName": "Raju",
+    "phone": "9635865236",
+    "city": "Morbi",
+    "address": "Shop 50",
+    "location": {
+      "latitude": 22.813,
+      "longitude": 70.836
+    },
+    "routeId": null,
+    "gstBalance": 0,
+    "nonGstBalance": 0,
+    "creditLimit": 150000,
+    "onboardedBy": "6aa57ec376a18b01d0018146",
+    "isActive": false,
+    "createdAt": "2026-09-12T19:07:05.086Z",
+    "updatedAt": "2026-09-13T18:03:13.979Z",
+    "__v": 0
   }
 ]

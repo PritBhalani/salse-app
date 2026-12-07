@@ -1,42 +1,5 @@
 [
   {
-    "_id": "6aa57ec376a18b01d0018144",
-    "name": "Sanjaybhai Patel (Uncle / Boss)",
-    "phone": "9898011111",
-    "email": "boss@salaseplumbing.com",
-    "password": "$2a$10$zECYPZ26BLgDvHhTzilQi.C63j/FWJO3pIzprLSv2fCHwjHSf1m7q",
-    "role": "ADMIN",
-    "deviceId": null,
-    "shopId": null,
-    "activeCities": [
-      "Morbi",
-      "Wankaner",
-      "Rajkot",
-      "Gondal"
-    ],
-    "cashInHand": 12000,
-    "isActive": true,
-    "__v": 0,
-    "createdAt": "2026-09-12T16:33:08.802Z",
-    "updatedAt": "2026-09-12T17:10:58.350Z"
-  },
-  {
-    "_id": "6aa57ec376a18b01d0018145",
-    "name": "Kishorbhai (Warehouse Manager)",
-    "phone": "9898022222",
-    "email": "warehouse@salaseplumbing.com",
-    "password": "$2a$10$zECYPZ26BLgDvHhTzilQi.t47IePBxto9sKtElSf/qWoMK4C2AhAu",
-    "role": "WAREHOUSE",
-    "deviceId": null,
-    "shopId": null,
-    "activeCities": [],
-    "cashInHand": 0,
-    "isActive": true,
-    "__v": 0,
-    "createdAt": "2026-09-12T16:33:08.805Z",
-    "updatedAt": "2026-09-12T16:33:08.805Z"
-  },
-  {
     "_id": "6aa57ec376a18b01d0018146",
     "name": "Ramesh Kumar (Salesman)",
     "phone": "9898033333",
@@ -53,26 +16,7 @@
     "isActive": true,
     "__v": 0,
     "createdAt": "2026-09-12T16:33:08.805Z",
-    "updatedAt": "2026-09-13T09:15:21.950Z"
-  },
-  {
-    "_id": "6aa57ec376a18b01d0018147",
-    "name": "Prakash Joshi (Salesman)",
-    "phone": "9898044444",
-    "email": "prakash@salaseplumbing.com",
-    "password": "$2a$10$zECYPZ26BLgDvHhTzilQi.kVJtOHARfevQcChvZbsTxeP/r2JZh4y",
-    "role": "SALESMAN",
-    "deviceId": "DEVICE_ANDROID_SM_G998B",
-    "shopId": null,
-    "activeCities": [
-      "Rajkot",
-      "Gondal"
-    ],
-    "cashInHand": 0,
-    "isActive": true,
-    "__v": 0,
-    "createdAt": "2026-09-12T16:33:08.805Z",
-    "updatedAt": "2026-09-12T18:40:21.710Z"
+    "updatedAt": "2026-09-14T17:38:06.687Z"
   },
   {
     "_id": "6aa57ec476a18b01d001814f",
@@ -118,5 +62,61 @@
     "createdAt": "2026-09-12T20:05:48.015Z",
     "updatedAt": "2026-09-12T20:05:48.015Z",
     "__v": 0
+  },
+  {
+    "_id": "6aa57ec376a18b01d0018145",
+    "name": "Kishorbhai (Warehouse Manager)",
+    "phone": "9898022222",
+    "email": "warehouse@salaseplumbing.com",
+    "password": "$2a$10$zECYPZ26BLgDvHhTzilQi.t47IePBxto9sKtElSf/qWoMK4C2AhAu",
+    "role": "WAREHOUSE",
+    "deviceId": null,
+    "shopId": null,
+    "activeCities": [],
+    "cashInHand": 0,
+    "isActive": true,
+    "__v": 0,
+    "createdAt": "2026-09-12T16:33:08.805Z",
+    "updatedAt": "2026-09-12T16:33:08.805Z"
+  },
+  {
+    "_id": "6aa57ec376a18b01d0018147",
+    "name": "Prakash Joshi (Salesman)",
+    "phone": "9898044444",
+    "email": "prakash@salaseplumbing.com",
+    "password": "$2a$10$zECYPZ26BLgDvHhTzilQi.kVJtOHARfevQcChvZbsTxeP/r2JZh4y",
+    "role": "SALESMAN",
+    "deviceId": "DEVICE_ANDROID_SM_G998B",
+    "shopId": null,
+    "activeCities": [
+      "Rajkot",
+      "Gondal"
+    ],
+    "cashInHand": 0,
+    "isActive": true,
+    "__v": 0,
+    "createdAt": "2026-09-12T16:33:08.805Z",
+    "updatedAt": "2026-09-12T18:40:21.710Z"
+  },
+  {
+    "_id": "6aa57ec376a18b01d0018144",
+    "name": "Vivek patel",
+    "phone": "7874492405",
+    "email": "vivekbhalani74@gmail.com",
+    "password": "$2a$10$zECYPZ26BLgDvHhTzilQi.C63j/FWJO3pIzprLSv2fCHwjHSf1m7q",
+    "role": "ADMIN",
+    "deviceId": null,
+    "shopId": null,
+    "activeCities": [
+      "Morbi",
+      "Wankaner",
+      "Rajkot",
+      "Gondal"
+    ],
+    "cashInHand": 12000,
+    "isActive": true,
+    "__v": 0,
+    "createdAt": "2026-09-12T16:33:08.802Z",
+    "updatedAt": "2026-09-12T17:10:58.350Z"
   }
 ]

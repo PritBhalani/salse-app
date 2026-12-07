@@ -1,17 +1,17 @@
 {
-  "backupTimestamp": "2026-09-14T08:45:21.863Z",
+  "backupTimestamp": "2026-12-07T14:47:20.086Z",
   "databaseName": "salase_wholesale",
   "collections": {
     "routes": 2,
-    "orders": 5,
-    "callingsheetnotes": 2,
-    "media": 155,
-    "categories": 10,
-    "payments": 3,
+    "shops": 7,
+    "orders": 6,
+    "products": 386,
     "visitlogs": 3,
-    "products": 166,
-    "users": 7,
-    "shops": 7
+    "categories": 14,
+    "payments": 3,
+    "media": 372,
+    "callingsheetnotes": 2,
+    "users": 7
   },
-  "totalRecords": 360
+  "totalRecords": 802
 }

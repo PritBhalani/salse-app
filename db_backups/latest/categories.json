@@ -1,32 +1,5 @@
 [
   {
-    "_id": "6aa6551064c64efb7c7b7154",
-    "name": "Pipes & Fittings",
-    "description": "",
-    "order": 0,
-    "__v": 0,
-    "createdAt": "2026-09-13T07:47:28.099Z",
-    "updatedAt": "2026-09-13T07:47:28.099Z"
-  },
-  {
-    "_id": "6aa6551064c64efb7c7b7155",
-    "name": "Brass C.P. Fittings",
-    "description": "",
-    "order": 1,
-    "__v": 0,
-    "createdAt": "2026-09-13T07:47:28.099Z",
-    "updatedAt": "2026-09-13T07:47:28.099Z"
-  },
-  {
-    "_id": "6aa6551064c64efb7c7b7156",
-    "name": "Valves & Diverters",
-    "description": "",
-    "order": 2,
-    "__v": 0,
-    "createdAt": "2026-09-13T07:47:28.099Z",
-    "updatedAt": "2026-09-13T07:47:28.099Z"
-  },
-  {
     "_id": "6aa6551064c64efb7c7b7157",
     "name": "Sanitaryware",
     "description": "",
@@ -36,10 +9,29 @@
     "updatedAt": "2026-09-13T07:47:28.099Z"
   },
   {
-    "_id": "6aa6551064c64efb7c7b7158",
-    "name": "Bath Accessories",
+    "_id": "6aa6551064c64efb7c7b7154",
+    "name": "Pipes & Fittings",
     "description": "",
-    "order": 4,
+    "order": 0,
+    "__v": 0,
+    "createdAt": "2026-09-13T07:47:28.099Z",
+    "updatedAt": "2026-09-13T07:47:28.099Z"
+  },
+  {
+    "_id": "6aa692dfa2cedd73a96d88b7",
+    "name": "P.T.M.T",
+    "description": "",
+    "order": 0,
+    "createdBy": "6aa57ec376a18b01d0018144",
+    "createdAt": "2026-09-13T12:11:11.348Z",
+    "updatedAt": "2026-09-13T12:11:11.348Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aa6551064c64efb7c7b7155",
+    "name": "Brass C.P. Fittings",
+    "description": "",
+    "order": 1,
     "__v": 0,
     "createdAt": "2026-09-13T07:47:28.099Z",
     "updatedAt": "2026-09-13T07:47:28.099Z"
@@ -65,14 +57,22 @@
     "__v": 0
   },
   {
-    "_id": "6aa692dfa2cedd73a96d88b7",
-    "name": "P.T.M.T",
+    "_id": "6aa6551064c64efb7c7b7156",
+    "name": "Valves & Diverters",
     "description": "",
-    "order": 0,
-    "createdBy": "6aa57ec376a18b01d0018144",
-    "createdAt": "2026-09-13T12:11:11.348Z",
-    "updatedAt": "2026-09-13T12:11:11.348Z",
-    "__v": 0
+    "order": 2,
+    "__v": 0,
+    "createdAt": "2026-09-13T07:47:28.099Z",
+    "updatedAt": "2026-09-13T07:47:28.099Z"
+  },
+  {
+    "_id": "6aa6551064c64efb7c7b7158",
+    "name": "Bath Accessories",
+    "description": "",
+    "order": 4,
+    "__v": 0,
+    "createdAt": "2026-09-13T07:47:28.099Z",
+    "updatedAt": "2026-09-13T07:47:28.099Z"
   },
   {
     "_id": "6aa6ddc6a464f7f24ddc6707",
@@ -85,13 +85,53 @@
     "__v": 0
   },
   {
-    "_id": "6aa6de5da464f7f24ddc674e",
-    "name": "WEST PIPE",
+    "_id": "6aa7bc8c987a899c7e3dc7de",
+    "name": "FOOT VALVE",
     "description": "",
     "order": 0,
-    "createdBy": "6aa57ec376a18b01d0018144",
-    "createdAt": "2026-09-13T17:33:17.186Z",
-    "updatedAt": "2026-09-13T17:33:17.186Z",
+    "createdBy": "6aa57ec376a18b01d0018145",
+    "createdAt": "2026-09-14T09:21:16.773Z",
+    "updatedAt": "2026-09-14T09:21:16.773Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aa7bee0cd835feb40b1e727",
+    "name": "CONNECTION PIPE",
+    "description": "",
+    "order": 0,
+    "createdBy": "6aa57ec376a18b01d0018145",
+    "createdAt": "2026-09-14T09:31:12.672Z",
+    "updatedAt": "2026-09-14T09:31:12.672Z",
+    "__v": 0
+  },
+  {
+    "_id": "6aa7c090cd835feb40b1e7a8",
+    "name": "SHOWER",
+    "description": "",
+    "order": 0,
+    "createdBy": "6aa57ec376a18b01d0018145",
+    "createdAt": "2026-09-14T09:38:24.199Z",
+    "updatedAt": "2026-09-14T09:38:24.199Z",
+    "__v": 0
+  },
+  {
+    "_id": "6b02c551f0773fbe24901e41",
+    "name": "AGRICULTURE PRODUCT",
+    "description": "",
+    "order": 0,
+    "createdBy": "6aa57ec376a18b01d0018145",
+    "createdAt": "2026-11-22T10:34:57.356Z",
+    "updatedAt": "2026-11-22T10:34:57.356Z",
+    "__v": 0
+  },
+  {
+    "_id": "6b03ed70f438e80203d7ff91",
+    "name": "WATER TANK",
+    "description": "",
+    "order": 0,
+    "createdBy": "6aa57ec376a18b01d0018145",
+    "createdAt": "2026-11-23T07:38:24.555Z",
+    "updatedAt": "2026-11-23T07:38:24.555Z",
     "__v": 0
   }
 ]
