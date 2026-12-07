@@ -24,7 +24,6 @@ import callingSheetRoutes from './routes/callingSheetRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 import imageRoutes from './routes/imageRoutes.js';
 import categoryRoutes from './routes/categoryRoutes.js';
-import miracleRoutes from './routes/miracleRoutes.js';
 import { Media } from './models/Media.js';
 
 const app = express();
@@ -231,7 +230,6 @@ app.use('/api/calling-sheet', callingSheetRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/images', imageRoutes);
 app.use('/api/categories', categoryRoutes);
-app.use('/api/miracle', miracleRoutes);
 
 // Socket.io connection logic (authenticated users only)
 io.on('connection', (socket) => {

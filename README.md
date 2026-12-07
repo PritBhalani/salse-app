@@ -1,6 +1,6 @@
 # Salase Plumbing & Bathware - Wholesale B2B ERP/CRM & Field Sales Platform
 
-A complete digital transformation platform built for plumbing & bathware wholesale distribution, transitioning business operations from pen-and-paper to online field sales management, real-time warehouse dispatching, and Miracle Accounting integration.
+A complete digital transformation platform built for plumbing & bathware wholesale distribution, transitioning business operations from pen-and-paper to online field sales management and real-time warehouse dispatching.
 
 ---
 
@@ -28,8 +28,6 @@ A complete digital transformation platform built for plumbing & bathware wholesa
   - GPS Geofence verification logs (< 150m proximity).
   - Live storefront photo proofs and mock location detection flags.
   - **Day-End Cash Settlement**: Admin/Warehouse confirms physical cash handover from salesman to zero out their wallet.
-* **1-Click Miracle Accounting Software Export**:
-  - Generates standard `.xlsx` spreadsheets for Miracle Sales Invoices and Payment Receipts.
 
 ---
 
@@ -64,7 +62,7 @@ The backend API and compiled Admin CRM web portal will run at:
 
 | Role | Name | Phone (Login ID) | Password | Default Beat / Role |
 |---|---|---|---|---|
-| **Uncle / Boss (Super Admin)** | Sanjaybhai Patel | `9898011111` | `admin123` | Full ERP/CRM Access & Miracle Exporter |
+| **Uncle / Boss (Super Admin)** | Sanjaybhai Patel | `9898011111` | `admin123` | Full ERP/CRM Access |
 | **Warehouse In-Charge** | Kishorbhai | `9898022222` | `warehouse123` | Calling Sheet, Dispatch Queue, Catalog Stock |
 | **Salesman 1** | Ramesh Kumar | `9898033333` | `sales123` | Morbi & Wankaner Beat (Mobile App) |
 | **Salesman 2** | Prakash Joshi | `9898044444` | `sales123` | Rajkot & Gondal Beat (Mobile App) |
