@@ -33,6 +33,7 @@ export const authAPI = {
   createUser: (data) => api.post('/auth/users', data),
   updateUser: (id, data) => api.put(`/auth/users/${id}`, data),
   deleteUser: (id) => api.delete(`/auth/users/${id}`),
+  restoreUser: (id) => api.patch(`/auth/users/${id}/restore`),
   resetDevice: (userId) => api.put(`/auth/users/${userId}/reset-device`),
 };
 
@@ -42,6 +43,7 @@ export const shopsAPI = {
   create: (data) => api.post('/shops', data),
   update: (id, data) => api.put(`/shops/${id}`, data),
   delete: (id) => api.delete(`/shops/${id}`),
+  restore: (id) => api.patch(`/shops/${id}/restore`),
   assignSalesman: (shopId, salesmanId, action) =>
     api.patch(`/shops/${shopId}/salesman-assignment`, { salesmanId, action }),
 };
@@ -52,6 +54,7 @@ export const routesAPI = {
   create: (data) => api.post('/routes', data),
   update: (id, data) => api.put(`/routes/${id}`, data),
   delete: (id) => api.delete(`/routes/${id}`),
+  restore: (id) => api.patch(`/routes/${id}/restore`),
 };
 
 export const productsAPI = {
@@ -62,12 +65,14 @@ export const productsAPI = {
   toggleStock: (id) => api.patch(`/products/${id}/toggle-stock`),
   addStock: (id, data) => api.post(`/products/${id}/add-stock`, data),
   delete: (id) => api.delete(`/products/${id}`),
+  restore: (id) => api.patch(`/products/${id}/restore`),
 };
 
 export const categoriesAPI = {
-  getAll: () => api.get('/categories'),
+  getAll: (params) => api.get('/categories', { params }),
   create: (data) => api.post('/categories', data),
   delete: (id) => api.delete(`/categories/${id}`),
+  restore: (id) => api.patch(`/categories/${id}/restore`),
 };
 
 export const ordersAPI = {

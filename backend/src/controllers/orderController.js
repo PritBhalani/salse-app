@@ -40,8 +40,8 @@ export const createOrder = async (req, res) => {
 
     for (const item of items) {
       const product = await Product.findById(item.productId);
-      if (!product) {
-        return res.status(404).json({ success: false, message: `Product ${item.productId} not found` });
+      if (!product || product.isActive === false) {
+        return res.status(404).json({ success: false, message: `Product ${item.productId} not found or discontinued` });
       }
 
       const quantity = parseInt(item.quantity, 10);

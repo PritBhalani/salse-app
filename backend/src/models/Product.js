@@ -29,6 +29,9 @@ const productSchema = new mongoose.Schema({
   description: { type: String, default: '' },
   hasVariants: { type: Boolean, default: false },
   variants: [variantSchema],
+  isActive: { type: Boolean, default: true },
+  deletedAt: { type: Date, default: null },
+  deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 }, { timestamps: true });
 
 // High-performance search and filter indexes for 2,000+ catalog scaling
@@ -40,6 +43,7 @@ productSchema.index({ category: 1, brand: 1 });
 productSchema.index({ basePrice: 1 });
 productSchema.index({ isOutOfStock: 1 });
 productSchema.index({ sku: 1 });
+productSchema.index({ isActive: 1 });
 productSchema.index({ createdAt: -1 });
 
 export const Product = process.env.MONGODB_URI

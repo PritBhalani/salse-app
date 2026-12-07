@@ -23,6 +23,8 @@ const shopSchema = new mongoose.Schema({
   assignedSalesmen: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   lastVisitedAt: { type: Date },
   isActive: { type: Boolean, default: true },
+  deletedAt: { type: Date, default: null },
+  deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 }, { timestamps: true });
 
 // High-speed territory, salesman assignment and phone lookup indexes

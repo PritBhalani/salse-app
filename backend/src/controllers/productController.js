@@ -22,8 +22,14 @@ const formatProductDoc = (req, p) => {
 // @route   GET /api/products
 export const getProducts = async (req, res) => {
   try {
-    const { category, brand, search, inStockOnly, page, limit } = req.query;
+    const { category, brand, search, inStockOnly, includeInactive, inactiveOnly, page, limit } = req.query;
     const filter = {};
+
+    if (inactiveOnly === 'true') {
+      filter.isActive = false;
+    } else if (includeInactive !== 'true') {
+      filter.isActive = { $ne: false };
+    }
 
     if (category && category !== 'ALL') {
       filter.category = category;
@@ -104,10 +110,11 @@ export const createProduct = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Product name is required' });
     }
 
-    // Prevent duplicate product names (case-insensitive exact match)
+    // Prevent duplicate active product names (case-insensitive exact match)
     const escapedName = trimmedName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const existingProduct = await Product.findOne({
       name: { $regex: `^${escapedName}$`, $options: 'i' },
+      isActive: { $ne: false },
     });
 
     if (existingProduct) {
@@ -174,6 +181,7 @@ export const updateProduct = async (req, res) => {
       const existingProduct = await Product.findOne({
         _id: { $ne: req.params.id },
         name: { $regex: `^${escapedName}$`, $options: 'i' },
+        isActive: { $ne: false },
       });
 
       if (existingProduct) {
@@ -323,15 +331,71 @@ export const addStockToProduct = async (req, res) => {
   }
 };
 
-// @desc    Delete product
+// @desc    Soft delete product (preserves historical order & ledger references)
 // @route   DELETE /api/products/:id
 export const deleteProduct = async (req, res) => {
   try {
-    const product = await Product.findByIdAndDelete(req.params.id);
+    const product = await Product.findByIdAndUpdate(
+      req.params.id,
+      {
+        isActive: false,
+        isOutOfStock: true,
+        deletedAt: new Date(),
+        deletedBy: req.user?._id || null,
+      },
+      { new: true }
+    );
     if (!product) {
       return res.status(404).json({ success: false, message: 'Product not found' });
     }
-    res.json({ success: true, message: 'Product deleted successfully' });
+    res.json({
+      success: true,
+      message: `Product "${product.name}" archived (soft deleted) successfully`,
+      product,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Restore a soft-deleted product
+// @route   PATCH /api/products/:id/restore
+export const restoreProduct = async (req, res) => {
+  try {
+    const existing = await Product.findById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Product not found' });
+    }
+
+    const escapedName = existing.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const conflict = await Product.findOne({
+      _id: { $ne: existing._id },
+      name: { $regex: `^${escapedName}$`, $options: 'i' },
+      isActive: { $ne: false },
+    });
+    if (conflict) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot restore: another active product named "${conflict.name}" already exists`,
+      });
+    }
+
+    const product = await Product.findByIdAndUpdate(
+      req.params.id,
+      {
+        isActive: true,
+        isOutOfStock: (existing.stockQuantity || 0) <= 0,
+        deletedAt: null,
+        deletedBy: null,
+      },
+      { new: true }
+    );
+
+    res.json({
+      success: true,
+      message: `Product "${product.name}" restored successfully`,
+      product,
+    });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

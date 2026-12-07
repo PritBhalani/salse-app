@@ -197,13 +197,6 @@ export const updateShop = async (req, res) => {
     if (!shop) {
       return res.status(404).json({ success: false, message: 'Shop not found' });
     }
-
-    if (req.user?.role === 'SHOP_OWNER') {
-      const ownShopId = req.user.shopId?._id?.toString() || req.user.shopId?.toString();
-      if (!ownShopId || shop._id.toString() !== ownShopId) {
-        return res.status(403).json({ success: false, message: 'Not authorized to view this shop' });
-      }
-    }
     res.json({ success: true, shop });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -214,29 +207,63 @@ export const updateShop = async (req, res) => {
 // @route   DELETE /api/shops/:id
 export const deleteShop = async (req, res) => {
   try {
-    const shop = await Shop.findByIdAndUpdate(req.params.id, { isActive: false }, { new: true });
+    const deletedAt = new Date();
+    const deletedBy = req.user?._id || null;
+    const shop = await Shop.findByIdAndUpdate(
+      req.params.id,
+      { isActive: false, deletedAt, deletedBy },
+      { new: true }
+    );
     if (!shop) {
       return res.status(404).json({ success: false, message: 'Shop not found' });
     }
 
-    if (req.user?.role === 'SHOP_OWNER') {
-      const ownShopId = req.user.shopId?._id?.toString() || req.user.shopId?.toString();
-      if (!ownShopId || shop._id.toString() !== ownShopId) {
-        return res.status(403).json({ success: false, message: 'Not authorized to view this shop' });
-      }
-    }
-
     // Also deactivate the shop owner account so they can no longer log in
     try {
-      await User.updateMany({ shopId: shop._id }, { $set: { isActive: false } });
+      await User.updateMany(
+        { shopId: shop._id },
+        { $set: { isActive: false, deletedAt, deletedBy } }
+      );
     } catch (uErr) {
       console.warn('Could not deactivate shop user account:', uErr.message);
     }
 
     res.json({
       success: true,
-      message: `Shop "${shop.shopName}" deleted successfully`,
+      message: `Shop "${shop.shopName}" archived (soft deleted) successfully`,
       shopName: shop.shopName,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Restore a soft-deleted shop & reactivate its shop owner account
+// @route   PATCH /api/shops/:id/restore
+export const restoreShop = async (req, res) => {
+  try {
+    const shop = await Shop.findByIdAndUpdate(
+      req.params.id,
+      { isActive: true, deletedAt: null, deletedBy: null },
+      { new: true }
+    );
+    if (!shop) {
+      return res.status(404).json({ success: false, message: 'Shop not found' });
+    }
+
+    try {
+      await User.updateMany(
+        { shopId: shop._id },
+        { $set: { isActive: true, deletedAt: null, deletedBy: null } }
+      );
+    } catch (uErr) {
+      console.warn('Could not reactivate shop user account:', uErr.message);
+    }
+
+    res.json({
+      success: true,
+      message: `Shop "${shop.shopName}" restored successfully`,
+      shop,
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

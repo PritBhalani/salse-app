@@ -13,25 +13,29 @@ const DEFAULT_CATEGORIES = [
 // @route   GET /api/categories
 export const getCategories = async (req, res) => {
   try {
-    let categories = await Category.find().sort({ order: 1, name: 1 });
+    const includeInactive = req.query.includeInactive === 'true';
+    const filter = includeInactive ? {} : { isActive: { $ne: false } };
 
-    // Auto-seed default categories if empty
-    if (categories.length === 0) {
-      // Gather any existing distinct categories from products
-      const existingProdCats = await Product.distinct('category');
+    // Auto-seed default categories only if the collection has never been populated
+    const totalCount = await Category.countDocuments();
+    if (totalCount === 0) {
+      const existingProdCats = await Product.distinct('category', { isActive: { $ne: false } });
       const combined = Array.from(new Set([...DEFAULT_CATEGORIES, ...existingProdCats.filter(Boolean)]));
-      
+
       const seedDocs = combined.map((name, idx) => ({
         name,
         order: idx,
+        isActive: true,
       }));
 
       await Category.insertMany(seedDocs, { ordered: false }).catch(() => {});
-      categories = await Category.find().sort({ order: 1, name: 1 });
     }
 
-    // Get product counts for each category
+    const categories = await Category.find(filter).sort({ order: 1, name: 1 });
+
+    // Get active product counts for each category
     const productCounts = await Product.aggregate([
+      { $match: { isActive: { $ne: false } } },
       { $group: { _id: '$category', count: { $sum: 1 } } }
     ]);
 
@@ -77,7 +81,26 @@ export const createCategory = async (req, res) => {
     });
 
     if (existing) {
-      return res.status(400).json({ success: false, message: 'Category already exists' });
+      if (existing.isActive !== false) {
+        return res.status(400).json({ success: false, message: 'Category already exists' });
+      }
+      // Reactivate previously soft-deleted category
+      existing.isActive = true;
+      existing.deletedAt = null;
+      existing.deletedBy = null;
+      if (description !== undefined) existing.description = description.trim();
+      await existing.save();
+
+      return res.status(201).json({
+        success: true,
+        category: {
+          _id: existing._id,
+          name: existing.name,
+          description: existing.description,
+          productCount: 0,
+        },
+        message: `Category "${existing.name}" restored and activated successfully`,
+      });
     }
 
     const category = await Category.create({
@@ -101,23 +124,51 @@ export const createCategory = async (req, res) => {
   }
 };
 
-// @desc    Delete category
+// @desc    Soft delete category
 // @route   DELETE /api/categories/:id
 export const deleteCategory = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const category = await Category.findById(id);
+    const category = await Category.findByIdAndUpdate(
+      id,
+      {
+        isActive: false,
+        deletedAt: new Date(),
+        deletedBy: req.user?._id || null,
+      },
+      { new: true }
+    );
     if (!category) {
       return res.status(404).json({ success: false, message: 'Category not found' });
     }
 
-    const categoryName = category.name;
-    await Category.findByIdAndDelete(id);
-
     res.json({
       success: true,
-      message: `Category "${categoryName}" removed successfully`,
+      message: `Category "${category.name}" archived (soft deleted) successfully`,
+      category,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Restore soft-deleted category
+// @route   PATCH /api/categories/:id/restore
+export const restoreCategory = async (req, res) => {
+  try {
+    const category = await Category.findByIdAndUpdate(
+      req.params.id,
+      { isActive: true, deletedAt: null, deletedBy: null },
+      { new: true }
+    );
+    if (!category) {
+      return res.status(404).json({ success: false, message: 'Category not found' });
+    }
+    res.json({
+      success: true,
+      message: `Category "${category.name}" restored successfully`,
+      category,
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

@@ -93,7 +93,12 @@ export const createUser = async (req, res) => {
 
     const userExists = await User.findOne({ phone });
     if (userExists) {
-      return res.status(400).json({ success: false, message: 'User already exists with this phone number' });
+      return res.status(400).json({
+        success: false,
+        message: userExists.isActive === false
+          ? 'An archived user exists with this phone number. Restore the existing user instead.'
+          : 'User already exists with this phone number',
+      });
     }
 
     const user = await User.create({
@@ -192,7 +197,7 @@ export const updateUser = async (req, res) => {
   }
 };
 
-// @desc    Deactivate user / salesman (Admin only)
+// @desc    Soft delete / deactivate user / salesman (Admin only)
 // @route   DELETE /api/auth/users/:id
 export const deleteUser = async (req, res) => {
   try {
@@ -204,13 +209,16 @@ export const deleteUser = async (req, res) => {
       });
     }
 
-    const { permanent } = req.query;
-    let user;
-    if (permanent === 'true') {
-      user = await User.findByIdAndDelete(req.params.id);
-    } else {
-      user = await User.findByIdAndUpdate(req.params.id, { isActive: false }, { new: true });
-    }
+    const user = await User.findByIdAndUpdate(
+      req.params.id,
+      {
+        isActive: false,
+        deviceId: null,
+        deletedAt: new Date(),
+        deletedBy: req.user?._id || null,
+      },
+      { new: true }
+    );
 
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
@@ -225,8 +233,32 @@ export const deleteUser = async (req, res) => {
 
     res.json({
       success: true,
-      message: `Salesman "${user.name}" deleted successfully`,
+      message: `User "${user.name}" deactivated (soft deleted) successfully`,
       userName: user.name,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Restore a soft-deleted user (Admin only)
+// @route   PATCH /api/auth/users/:id/restore
+export const restoreUser = async (req, res) => {
+  try {
+    const user = await User.findByIdAndUpdate(
+      req.params.id,
+      { isActive: true, deletedAt: null, deletedBy: null },
+      { new: true }
+    ).select('-password');
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    res.json({
+      success: true,
+      message: `User "${user.name}" restored successfully`,
+      user,
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

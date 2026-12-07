@@ -194,17 +194,58 @@ export const updateRoute = async (req, res) => {
   }
 };
 
-// @desc    Delete route
+// @desc    Soft delete route
 // @route   DELETE /api/routes/:id
 export const deleteRoute = async (req, res) => {
   try {
-    const route = await Route.findByIdAndUpdate(req.params.id, { isActive: false }, { new: true });
+    const route = await Route.findByIdAndUpdate(
+      req.params.id,
+      {
+        isActive: false,
+        deletedAt: new Date(),
+        deletedBy: req.user?._id || null,
+      },
+      { new: true }
+    );
     if (!route) {
       return res.status(404).json({ success: false, message: 'Route not found' });
     }
     // Also unassign route from any shops that explicitly referenced this routeId
     await Shop.updateMany({ routeId: route._id }, { $set: { routeId: null } });
-    res.json({ success: true, message: `Beat "${route.name}" deleted successfully` });
+    res.json({ success: true, message: `Beat "${route.name}" archived (soft deleted) successfully` });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Restore a soft-deleted route
+// @route   PATCH /api/routes/:id/restore
+export const restoreRoute = async (req, res) => {
+  try {
+    const existing = await Route.findById(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Route not found' });
+    }
+
+    const escapedName = existing.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const conflict = await Route.findOne({
+      _id: { $ne: existing._id },
+      name: { $regex: `^${escapedName}$`, $options: 'i' },
+      isActive: true,
+    });
+    if (conflict) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot restore: another active beat named "${conflict.name}" already exists`,
+      });
+    }
+
+    const route = await Route.findByIdAndUpdate(
+      req.params.id,
+      { isActive: true, deletedAt: null, deletedBy: null },
+      { new: true }
+    );
+    res.json({ success: true, message: `Beat "${route.name}" restored successfully`, route });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

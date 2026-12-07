@@ -13,6 +13,8 @@ const userSchema = new mongoose.Schema({
   activeCities: [{ type: String }],
   cashInHand: { type: Number, default: 0 },
   isActive: { type: Boolean, default: true },
+  deletedAt: { type: Date, default: null },
+  deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 }, { timestamps: true });
 
 // High-speed user authentication and role routing indexes

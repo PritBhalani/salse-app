@@ -12,6 +12,8 @@ const routeSchema = new mongoose.Schema({
   nextVisitDate: { type: Date },
   description: { type: String },
   isActive: { type: Boolean, default: true },
+  deletedAt: { type: Date, default: null },
+  deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 }, { timestamps: true });
 
 // High-speed route lookup indexes

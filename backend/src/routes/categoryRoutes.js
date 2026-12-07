@@ -3,6 +3,7 @@ import {
   getCategories,
   createCategory,
   deleteCategory,
+  restoreCategory,
 } from '../controllers/categoryController.js';
 import { protect, authorize } from '../middleware/auth.js';
 
@@ -16,5 +17,7 @@ router
 router
   .route('/:id')
   .delete(protect, authorize('ADMIN', 'WAREHOUSE'), deleteCategory);
+
+router.patch('/:id/restore', protect, authorize('ADMIN', 'WAREHOUSE'), restoreCategory);
 
 export default router;

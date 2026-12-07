@@ -5,6 +5,7 @@ import {
   createRoute,
   updateRoute,
   deleteRoute,
+  restoreRoute,
   getMyRoute,
 } from '../controllers/routeController.js';
 import { protect, authorize } from '../middleware/auth.js';
@@ -23,5 +24,7 @@ router
   .get(protect, getRouteById)
   .put(protect, authorize('ADMIN', 'WAREHOUSE'), updateRoute)
   .delete(protect, authorize('ADMIN', 'WAREHOUSE'), deleteRoute);
+
+router.patch('/:id/restore', protect, authorize('ADMIN', 'WAREHOUSE'), restoreRoute);
 
 export default router;

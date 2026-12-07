@@ -5,6 +5,7 @@ import {
   createShop,
   updateShop,
   deleteShop,
+  restoreShop,
   updateSalesmanAssignment,
 } from '../controllers/shopController.js';
 import { protect, authorize } from '../middleware/auth.js';
@@ -22,6 +23,7 @@ router
   .put(protect, authorize('ADMIN', 'WAREHOUSE', 'SALESMAN'), updateShop)
   .delete(protect, authorize('ADMIN', 'WAREHOUSE'), deleteShop);
 
+router.patch('/:id/restore', protect, authorize('ADMIN', 'WAREHOUSE'), restoreShop);
 router.patch('/:id/salesman-assignment', protect, authorize('ADMIN', 'WAREHOUSE'), updateSalesmanAssignment);
 
 export default router;
