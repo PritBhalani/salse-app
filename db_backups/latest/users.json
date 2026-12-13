@@ -13,10 +13,10 @@
       "Wankaner"
     ],
     "cashInHand": 0,
-    "isActive": true,
+    "isActive": false,
     "__v": 0,
     "createdAt": "2026-09-12T16:33:08.805Z",
-    "updatedAt": "2026-09-14T17:38:06.687Z"
+    "updatedAt": "2026-12-07T15:45:58.116Z"
   },
   {
     "_id": "6aa57ec476a18b01d001814f",
@@ -93,10 +93,10 @@
       "Gondal"
     ],
     "cashInHand": 0,
-    "isActive": true,
+    "isActive": false,
     "__v": 0,
     "createdAt": "2026-09-12T16:33:08.805Z",
-    "updatedAt": "2026-09-12T18:40:21.710Z"
+    "updatedAt": "2026-12-07T15:43:13.637Z"
   },
   {
     "_id": "6aa57ec376a18b01d0018144",
@@ -118,5 +118,22 @@
     "__v": 0,
     "createdAt": "2026-09-12T16:33:08.802Z",
     "updatedAt": "2026-09-12T17:10:58.350Z"
+  },
+  {
+    "_id": "6b1a50b87c4b4425c4ece5de",
+    "name": "KARAN BHAI",
+    "phone": "9974949292",
+    "password": "$2a$10$hLG7C75YmNlR.FjhrgV/4uB/Z3BTX1qL2h2pNsONc2RG1savWb/By",
+    "role": "SHOP_OWNER",
+    "deviceId": null,
+    "shopId": "6b1a50b87c4b4425c4ece5db",
+    "activeCities": [],
+    "cashInHand": 0,
+    "isActive": true,
+    "deletedAt": null,
+    "deletedBy": null,
+    "createdAt": "2026-12-10T07:11:52.990Z",
+    "updatedAt": "2026-12-10T07:11:52.990Z",
+    "__v": 0
   }
 ]

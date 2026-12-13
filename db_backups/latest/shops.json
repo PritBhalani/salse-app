@@ -17,10 +17,10 @@
     "creditLimit": 150000,
     "onboardedBy": "6aa57ec376a18b01d0018146",
     "lastVisitedAt": "2026-09-04T16:33:08.755Z",
-    "isActive": true,
+    "isActive": false,
     "__v": 0,
     "createdAt": "2026-09-12T16:33:08.914Z",
-    "updatedAt": "2026-09-12T16:33:08.914Z"
+    "updatedAt": "2026-12-07T15:46:31.992Z"
   },
   {
     "_id": "6aa57ec376a18b01d001814c",
@@ -40,10 +40,10 @@
     "creditLimit": 250000,
     "onboardedBy": "6aa57ec376a18b01d0018147",
     "lastVisitedAt": "2026-09-08T16:33:08.755Z",
-    "isActive": true,
+    "isActive": false,
     "__v": 0,
     "createdAt": "2026-09-12T16:33:08.914Z",
-    "updatedAt": "2026-09-12T16:33:08.914Z"
+    "updatedAt": "2026-12-07T15:47:00.822Z"
   },
   {
     "_id": "6aa5b09b76e85a05443f5b60",
@@ -61,9 +61,9 @@
     "nonGstBalance": 0,
     "creditLimit": 150000,
     "onboardedBy": "6aa57ec376a18b01d0018146",
-    "isActive": true,
+    "isActive": false,
     "createdAt": "2026-09-12T20:05:47.535Z",
-    "updatedAt": "2026-09-12T20:10:41.183Z",
+    "updatedAt": "2026-12-07T15:46:55.354Z",
     "__v": 0,
     "lastVisitedAt": "2026-09-12T20:10:41.182Z"
   },
@@ -86,10 +86,10 @@
     "creditLimit": 200000,
     "onboardedBy": "6aa57ec376a18b01d0018146",
     "lastVisitedAt": "2026-09-14T20:47:25.835Z",
-    "isActive": true,
+    "isActive": false,
     "__v": 0,
     "createdAt": "2026-09-12T16:33:08.912Z",
-    "updatedAt": "2026-09-14T20:47:25.835Z"
+    "updatedAt": "2026-12-07T15:46:48.838Z"
   },
   {
     "_id": "6aa57ec376a18b01d001814a",
@@ -109,10 +109,10 @@
     "creditLimit": 100000,
     "onboardedBy": "6aa57ec376a18b01d0018146",
     "lastVisitedAt": "2026-09-05T16:33:08.755Z",
-    "isActive": true,
+    "isActive": false,
     "__v": 0,
     "createdAt": "2026-09-12T16:33:08.914Z",
-    "updatedAt": "2026-09-12T16:33:08.914Z"
+    "updatedAt": "2026-12-07T15:46:41.046Z"
   },
   {
     "_id": "6aa57ec376a18b01d0018149",
@@ -132,10 +132,10 @@
     "creditLimit": 150000,
     "onboardedBy": "6aa57ec376a18b01d0018146",
     "lastVisitedAt": "2026-09-12T20:10:55.085Z",
-    "isActive": true,
+    "isActive": false,
     "__v": 0,
     "createdAt": "2026-09-12T16:33:08.913Z",
-    "updatedAt": "2026-09-12T20:10:55.085Z"
+    "updatedAt": "2026-12-07T15:46:15.859Z"
   },
   {
     "_id": "6aa5a2d97f50052048d07879",
@@ -157,5 +157,32 @@
     "createdAt": "2026-09-12T19:07:05.086Z",
     "updatedAt": "2026-09-13T18:03:13.979Z",
     "__v": 0
+  },
+  {
+    "_id": "6b1a50b87c4b4425c4ece5db",
+    "shopName": "SHIVAM MARKETING",
+    "ownerName": "KARAN BHAI",
+    "phone": "9974949292",
+    "altPhone": "",
+    "city": "RAJKOT",
+    "address": "RAVKI",
+    "location": {
+      "latitude": 22.8123,
+      "longitude": 70.8354
+    },
+    "routeId": null,
+    "gstNumber": "",
+    "gstBalance": 0,
+    "nonGstBalance": 26,
+    "creditLimit": 150000,
+    "onboardedBy": "6aa57ec376a18b01d0018144",
+    "assignedSalesmen": [],
+    "isActive": true,
+    "deletedAt": null,
+    "deletedBy": null,
+    "createdAt": "2026-12-10T07:11:52.481Z",
+    "updatedAt": "2026-12-10T07:15:36.702Z",
+    "__v": 0,
+    "lastVisitedAt": "2026-12-10T07:15:36.702Z"
   }
 ]

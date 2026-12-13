@@ -32,14 +32,15 @@
     "subtotal": 478,
     "gstTotal": 0,
     "totalAmount": 478,
-    "status": "DISPATCHED",
+    "status": "DELIVERED",
     "dispatchNotes": "Loaded in Delivery Vehicle",
     "orderChannel": "IN_PERSON_BEAT",
     "isWithoutVisit": false,
     "createdAt": "2026-09-13T09:01:34.004Z",
-    "updatedAt": "2026-09-13T09:02:44.366Z",
+    "updatedAt": "2026-12-07T16:31:20.263Z",
     "__v": 0,
-    "dispatchedAt": "2026-09-13T09:02:44.365Z"
+    "dispatchedAt": "2026-09-13T09:02:44.365Z",
+    "deliveredAt": "2026-12-07T16:31:20.252Z"
   },
   {
     "_id": "6aa57ec476a18b01d001815b",
@@ -74,13 +75,14 @@
     "subtotal": 25120,
     "gstTotal": 4522,
     "totalAmount": 29642,
-    "status": "PACKED",
-    "dispatchNotes": "Pack in double bubble wrap for ceramic fittings. Urgent delivery.",
+    "status": "DISPATCHED",
+    "dispatchNotes": "Loaded in Delivery Vehicle",
     "orderChannel": "IN_PERSON_BEAT",
     "isWithoutVisit": false,
     "createdAt": "2026-09-11T16:33:08.756Z",
     "__v": 0,
-    "updatedAt": "2026-09-12T16:33:09.026Z"
+    "updatedAt": "2026-12-07T16:31:38.976Z",
+    "dispatchedAt": "2026-12-07T16:31:38.975Z"
   },
   {
     "_id": "6aa586d9c1d5f1c7f37103e5",
@@ -126,14 +128,15 @@
     "subtotal": 3310,
     "gstTotal": 0,
     "totalAmount": 3310,
-    "status": "DISPATCHED",
+    "status": "DELIVERED",
     "dispatchNotes": "om trasport ",
     "orderChannel": "IN_PERSON_BEAT",
     "isWithoutVisit": false,
     "createdAt": "2026-09-12T17:07:37.668Z",
-    "updatedAt": "2026-09-12T17:09:17.996Z",
+    "updatedAt": "2026-12-07T16:31:26.615Z",
     "__v": 0,
-    "dispatchedAt": "2026-09-12T17:09:17.995Z"
+    "dispatchedAt": "2026-09-12T17:09:17.995Z",
+    "deliveredAt": "2026-12-07T16:31:26.614Z"
   },
   {
     "_id": "6aa57ec476a18b01d001815c",
@@ -221,13 +224,14 @@
     "subtotal": 3310,
     "gstTotal": 0,
     "totalAmount": 3310,
-    "status": "PACKED",
-    "dispatchNotes": "5 tarikhe pugadvano che",
+    "status": "DISPATCHED",
+    "dispatchNotes": "Loaded in Delivery Vehicle",
     "orderChannel": "IN_PERSON_BEAT",
     "isWithoutVisit": false,
     "createdAt": "2026-09-12T17:07:35.448Z",
-    "updatedAt": "2026-09-13T11:06:07.013Z",
-    "__v": 0
+    "updatedAt": "2026-12-07T16:31:32.564Z",
+    "__v": 0,
+    "dispatchedAt": "2026-12-07T16:31:32.563Z"
   },
   {
     "_id": "6aa85d5d03cc9dd07949ce9b",
@@ -262,5 +266,37 @@
     "__v": 0,
     "dispatchedAt": "2026-09-14T20:50:29.904Z",
     "deliveredAt": "2026-09-14T20:51:23.999Z"
+  },
+  {
+    "_id": "6b1a51987c4b4425c4ece63d",
+    "orderNumber": "ORD-2026-0007",
+    "shop": "6b1a50b87c4b4425c4ece5db",
+    "salesman": "6b1a50b87c4b4425c4ece5de",
+    "billType": "NON_GST",
+    "items": [
+      {
+        "product": "6b0c060fbe03194350eccdf1",
+        "name": "OIIl HEAVY BIB COCK",
+        "variantName": "",
+        "sku": "SKU-095297",
+        "quantity": 1,
+        "boxCount": 1,
+        "price": 26,
+        "gstPercentage": 0,
+        "gstAmount": 0,
+        "subtotal": 26,
+        "_id": "6b1a51987c4b4425c4ece63e"
+      }
+    ],
+    "subtotal": 26,
+    "gstTotal": 0,
+    "totalAmount": 26,
+    "status": "PENDING",
+    "dispatchNotes": "Direct 1-Click Order from Shop Owner Mobile App (Blinkit Quick Re-order)",
+    "orderChannel": "IN_PERSON_BEAT",
+    "isWithoutVisit": false,
+    "createdAt": "2026-12-10T07:15:36.450Z",
+    "updatedAt": "2026-12-10T07:15:36.450Z",
+    "__v": 0
   }
 ]
