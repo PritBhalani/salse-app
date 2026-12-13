@@ -86,6 +86,7 @@ export const InventoryPage = () => {
     description: '',
     hasVariants: false,
     variants: [],
+    notifyShopOwners: true,
   });
 
   const fetchCategories = async () => {
@@ -516,7 +517,12 @@ export const InventoryPage = () => {
           setIsAddModalOpen(false);
           fetchProducts();
           fetchCategories();
-          toast.success(`Product "${trimmedName}" added to catalog!`, 'Product Added');
+          toast.success(
+            payload.notifyShopOwners !== false
+              ? `Product "${trimmedName}" added & Shop Owners notified!`
+              : `Product "${trimmedName}" added to catalog!`,
+            'Product Added'
+          );
         }
       }
     } catch (err) {
@@ -684,6 +690,7 @@ export const InventoryPage = () => {
                 description: '',
                 hasVariants: false,
                 variants: [],
+                notifyShopOwners: true,
               });
               setPhotoTab('UPLOAD');
               setPhotoError('');
@@ -1526,6 +1533,25 @@ export const InventoryPage = () => {
                   className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl p-2.5 focus:outline-none"
                 />
               </div>
+
+              {!editProduct && (
+                <label className="flex items-center gap-2.5 p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={formData.notifyShopOwners !== false}
+                    onChange={(e) => setFormData({ ...formData, notifyShopOwners: e.target.checked })}
+                    className="w-4 h-4 accent-sky-500 rounded"
+                  />
+                  <div>
+                    <div className="text-xs font-bold text-sky-300">
+                      Notify all Shop Owners via Push Notification
+                    </div>
+                    <div className="text-[10px] text-slate-400">
+                      Automatically sends a new product alert to all shop owners in their mobile app
+                    </div>
+                  </div>
+                </label>
+              )}
 
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-800">
                 <button

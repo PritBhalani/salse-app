@@ -24,6 +24,7 @@ import callingSheetRoutes from './routes/callingSheetRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 import imageRoutes from './routes/imageRoutes.js';
 import categoryRoutes from './routes/categoryRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
 import { Media } from './models/Media.js';
 
 const app = express();
@@ -230,15 +231,26 @@ app.use('/api/calling-sheet', callingSheetRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/images', imageRoutes);
 app.use('/api/categories', categoryRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Socket.io connection logic (authenticated users only)
 io.on('connection', (socket) => {
   console.log(`🔌 Client connected to Socket.io: ${socket.id} (${socket.user?.role})`);
 
+  if (socket.user?.role === 'SHOP_OWNER') {
+    socket.join('shop_owners');
+  }
+
   socket.on('join:warehouse', () => {
     if (socket.user && (socket.user.role === 'ADMIN' || socket.user.role === 'WAREHOUSE')) {
       socket.join('warehouse');
       console.log(`📦 Socket ${socket.id} joined warehouse room`);
+    }
+  });
+
+  socket.on('join:shop_owners', () => {
+    if (socket.user && socket.user.role === 'SHOP_OWNER') {
+      socket.join('shop_owners');
     }
   });
 

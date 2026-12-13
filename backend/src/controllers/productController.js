@@ -1,4 +1,5 @@
 import { Product } from '../models/Product.js';
+import { sendShopOwnerNotification } from '../services/notificationService.js';
 
 // Format image URL so mobile apps (React Native) always receive absolute URLs
 const formatImageUrl = (req, url) => {
@@ -103,6 +104,7 @@ export const createProduct = async (req, res) => {
       description,
       hasVariants,
       variants,
+      notifyShopOwners = true,
     } = req.body;
 
     const trimmedName = name?.trim();
@@ -158,7 +160,31 @@ export const createProduct = async (req, res) => {
       variants: parsedVariants,
     });
 
-    res.status(201).json({ success: true, product });
+    const formattedProduct = formatProductDoc(req, product);
+
+    // Notify all Shop Owners when a new product is added (non-blocking)
+    if (notifyShopOwners !== false) {
+      const io = req.app.get('io');
+      sendShopOwnerNotification({
+        title: '🆕 New Product Added!',
+        body: `${product.name}${product.brand ? ` (${product.brand})` : ''} — ₹${product.basePrice}/${product.uom || 'Pc'} is now available in our catalog.`,
+        type: 'NEW_PRODUCT',
+        productId: product._id,
+        imageUrl: formattedProduct.imageUrl || '',
+        data: {
+          productName: product.name,
+          brand: product.brand || '',
+          category: product.category || '',
+          basePrice: product.basePrice,
+        },
+        sentBy: req.user?._id || null,
+        io,
+      }).catch((notifErr) => {
+        console.warn('New product notification error:', notifErr.message);
+      });
+    }
+
+    res.status(201).json({ success: true, product: formattedProduct });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

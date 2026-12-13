@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { SafeAreaView, StatusBar, StyleSheet, View, Platform, ActivityIndicator } from 'react-native';
 import { setAuthToken, setDeviceId } from './src/config/api';
 import { getUserSession, clearUserSession, getOrCreateInstallDeviceId } from './src/utils/offlineSync';
+import { registerForPushNotificationsAsync, unregisterPushTokenAsync } from './src/utils/pushNotifications';
 
 // Mobile Screens
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -30,6 +31,7 @@ export default function App() {
           setCurrentUser(session.user);
           if (session.user.role === 'SHOP_OWNER') {
             setCurrentScreen('SHOP_OWNER_HOME');
+            registerForPushNotificationsAsync();
           } else {
             setCurrentScreen('TODAY_BEAT');
           }
@@ -47,12 +49,16 @@ export default function App() {
     setCurrentUser(user);
     if (user.role === 'SHOP_OWNER') {
       setCurrentScreen('SHOP_OWNER_HOME');
+      registerForPushNotificationsAsync();
     } else {
       setCurrentScreen('TODAY_BEAT');
     }
   };
 
   const handleLogout = async () => {
+    if (currentUser?.role === 'SHOP_OWNER') {
+      await unregisterPushTokenAsync();
+    }
     await clearUserSession();
     setCurrentUser(null);
     setCurrentScreen('LOGIN');

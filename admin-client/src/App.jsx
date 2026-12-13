@@ -16,6 +16,7 @@ import { RoutePlannerPage } from './pages/RoutePlannerPage';
 import { ShopsLedgerPage } from './pages/ShopsLedgerPage';
 import { SalesmanTrackingPage } from './pages/SalesmanTrackingPage';
 import { SalesmanPortfolioPage } from './pages/SalesmanPortfolioPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 import { MobileSimulatorPage } from './pages/MobileSimulatorPage';
 
 import {
@@ -89,6 +90,7 @@ const MainLayout = () => {
             {activeTab === 'shops' && <ShopsLedgerPage />}
             {activeTab === 'salesman-ledger' && <SalesmanPortfolioPage />}
             {activeTab === 'tracking' && <SalesmanTrackingPage />}
+            {activeTab === 'notifications' && <NotificationsPage />}
             {showSimulator && activeTab === 'simulator' && <MobileSimulatorPage />}
           </div>
         </main>
@@ -135,14 +137,14 @@ const MainLayout = () => {
         <button
           onClick={() => setIsMobileMenuOpen(true)}
           className={`flex-1 flex flex-col items-center gap-1 py-1 text-[10px] transition-colors ${
-            ['calling-sheet', 'routes', 'tracking', 'simulator'].includes(activeTab)
+            ['calling-sheet', 'routes', 'tracking', 'notifications', 'simulator'].includes(activeTab)
               ? 'text-sky-400 font-bold'
               : 'text-slate-400 hover:text-slate-200'
           }`}
         >
           <div className="relative">
             <Menu className="w-4 h-4" />
-            {['calling-sheet', 'routes', 'tracking', 'simulator'].includes(activeTab) && (
+            {['calling-sheet', 'routes', 'tracking', 'notifications', 'simulator'].includes(activeTab) && (
               <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-sky-400" />
             )}
           </div>

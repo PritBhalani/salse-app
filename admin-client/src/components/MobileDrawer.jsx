@@ -12,6 +12,7 @@ import {
   LogOut,
   Radio,
   BookOpen,
+  Bell,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
@@ -75,6 +76,13 @@ export const MobileDrawer = ({ isOpen, onClose, activeTab, onTabChange }) => {
       icon: BookOpen,
       badge: 'Ledgers',
       badgeColor: 'bg-violet-500/20 text-violet-300 border-violet-500/30',
+    },
+    {
+      id: 'notifications',
+      label: 'Shop Owner Alerts',
+      icon: Bell,
+      badge: 'Push',
+      badgeColor: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
     },
     ...(showSimulator
       ? [

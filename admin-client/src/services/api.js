@@ -105,4 +105,11 @@ export const visitsAPI = {
   getAll: (params) => api.get('/visits', { params }),
 };
 
+export const notificationsAPI = {
+  getAll: (params) => api.get('/notifications', { params }),
+  sendCustom: (data) => api.post('/notifications/send', data),
+  markRead: (id) => api.patch(`/notifications/${id}/read`),
+  markAllRead: () => api.patch('/notifications/read-all'),
+};
+
 export default api;

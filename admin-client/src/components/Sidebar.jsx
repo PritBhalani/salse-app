@@ -10,6 +10,7 @@ import {
   Smartphone,
   ShieldCheck,
   BookOpen,
+  Bell,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -73,6 +74,14 @@ export const Sidebar = ({ activeTab, onTabChange }) => {
       roles: ['ADMIN', 'WAREHOUSE'],
       badge: 'Ledgers',
       badgeColor: 'bg-violet-500/20 text-violet-300 border-violet-500/30',
+    },
+    {
+      id: 'notifications',
+      label: 'Shop Owner Alerts',
+      icon: Bell,
+      roles: ['ADMIN', 'WAREHOUSE'],
+      badge: 'Push',
+      badgeColor: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
     },
     ...(showSimulator
       ? [

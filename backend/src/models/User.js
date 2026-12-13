@@ -12,6 +12,8 @@ const userSchema = new mongoose.Schema({
   shopId: { type: mongoose.Schema.Types.ObjectId, ref: 'Shop', default: null },
   activeCities: [{ type: String }],
   cashInHand: { type: Number, default: 0 },
+  pushTokens: [{ type: String }],
+  lastPushTokenAt: { type: Date, default: null },
   isActive: { type: Boolean, default: true },
   deletedAt: { type: Date, default: null },
   deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

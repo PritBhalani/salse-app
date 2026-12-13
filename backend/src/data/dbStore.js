@@ -29,6 +29,7 @@ class DatabaseStore {
       visitlogs: [],
       callingsheetnotes: [],
       media: [],
+      notifications: [],
     };
     this.isInitialized = false;
   }
@@ -43,6 +44,7 @@ class DatabaseStore {
         const raw = fs.readFileSync(DATA_FILE, 'utf8');
         this.collections = JSON.parse(raw);
         if (!this.collections.media) this.collections.media = [];
+        if (!this.collections.notifications) this.collections.notifications = [];
         this.isInitialized = true;
         console.log('📦 Loaded existing data store from data/store.json');
         return;
@@ -158,6 +160,7 @@ class QueryBuilder {
     this.collectionName = collectionName;
     this.populateFields = [];
     this.sortFields = null;
+    this.limitCount = null;
   }
 
   populate(field, selectStr) {
@@ -167,6 +170,11 @@ class QueryBuilder {
 
   sort(sortObj) {
     this.sortFields = sortObj;
+    return this;
+  }
+
+  limit(n) {
+    this.limitCount = n;
     return this;
   }
 
@@ -201,6 +209,10 @@ class QueryBuilder {
       }
     }
 
+    if (Array.isArray(result) && this.limitCount !== null) {
+      result = result.slice(0, this.limitCount);
+    }
+
     return result;
   }
 
@@ -224,9 +236,12 @@ class QueryBuilder {
       field === 'assignedSalesman' ||
       field === 'onboardedBy' ||
       field === 'calledBy' ||
-      field === 'settledBy'
+      field === 'settledBy' ||
+      field === 'sentBy'
     ) {
       found = this.store.collections.users.find((u) => u._id.toString() === targetId);
+    } else if (field === 'productId') {
+      found = this.store.collections.products.find((p) => p._id.toString() === targetId);
     } else if (field === 'route' || field === 'routeId') {
       found = this.store.collections.routes.find((r) => r._id.toString() === targetId);
     } else if (field === 'items.product') {
@@ -286,6 +301,9 @@ export function createModelAdapter(collectionName) {
       if (collectionName === 'users' && data.password && !data.password.startsWith('$2a$')) {
         const salt = await bcrypt.genSalt(10);
         item.password = await bcrypt.hash(data.password, salt);
+      }
+      if (!dbStore.collections[collectionName]) {
+        dbStore.collections[collectionName] = [];
       }
       dbStore.collections[collectionName].push(item);
       dbStore.saveToFile();
