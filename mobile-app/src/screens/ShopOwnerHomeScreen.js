@@ -13,19 +13,18 @@ import {
   RefreshControl,
   Platform,
   Modal,
+  Linking,
 } from 'react-native';
 import { io } from 'socket.io-client';
 import * as Notifications from 'expo-notifications';
 import { BASE_URL, mobileAPI } from '../config/api';
 import { getLocalCatalog, getUserSession, saveLocalCatalog } from '../utils/offlineSync';
-import { getSavedLanguage, saveLanguage, SHOP_STRINGS } from '../utils/shopTranslations';
+import { getSavedLanguage, LANGUAGES, saveLanguage, SHOP_STRINGS } from '../utils/shopTranslations';
 import { ImageZoomModal } from '../components/ImageZoomModal';
 import {
-  CartCheckoutModal,
   OrderDetailModal,
   PaymentNotifyModal,
   ProductDetailModal,
-  ProfileSettingsModal,
   openWhatsAppMessage,
 } from '../components/ShopOwnerModals';
 
@@ -214,13 +213,15 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
 
   // New Shop Owner feature states
   const [lang, setLang] = useState('en');
-  const [isCartModalOpen, setIsCartModalOpen] = useState(false);
   const [checkoutBillType, setCheckoutBillType] = useState('NON_GST');
   const [checkoutNotes, setCheckoutNotes] = useState('');
   const [detailProduct, setDetailProduct] = useState(null);
   const [selectedOrder, setSelectedOrder] = useState(null);
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
 
   const t = SHOP_STRINGS[lang] || SHOP_STRINGS.en;
 
@@ -228,6 +229,34 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
     setLang(code);
     saveLanguage(code);
   }, []);
+
+  const handleChangePassword = async () => {
+    if (!currentPassword || !newPassword) {
+      Alert.alert('Required', 'Please enter your current and new password.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      Alert.alert('Weak Password', 'New password must be at least 6 characters.');
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const res = await mobileAPI.patch('/auth/change-password', {
+        currentPassword,
+        newPassword,
+      });
+      if (res.data?.success) {
+        Alert.alert('Password Updated', 'Your login password has been changed successfully.');
+        setCurrentPassword('');
+        setNewPassword('');
+        setShowPasswordForm(false);
+      }
+    } catch (err) {
+      Alert.alert('Failed', err.response?.data?.message || 'Could not update password');
+    } finally {
+      setSavingPassword(false);
+    }
+  };
 
   const fetchNotifications = useCallback(async () => {
     try {
@@ -579,8 +608,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
       setCart(nextCart);
       setCheckoutBillType(order.billType || (shop?.gstNumber ? 'GST' : 'NON_GST'));
       setSelectedOrder(null);
-      setActiveTab('CATALOG');
-      setIsCartModalOpen(true);
+      setActiveTab('CART');
     },
     [catalog, shop]
   );
@@ -592,6 +620,16 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
     cartTotalPcs += item.quantity || 0;
   });
   const cartSkuCount = Object.keys(cart).length;
+  const cartGstEstimate =
+    checkoutBillType === 'GST'
+      ? Object.values(cart).reduce(
+          (s, it) =>
+            s + Math.round(((it.price || 0) * (it.quantity || 0) * (it.gstPercentage ?? 18)) / 100),
+          0
+        )
+      : 0;
+  const cartGrandTotal = cartSubtotal + cartGstEstimate;
+  const exceedsCredit = creditLimit > 0 && totalDue + cartGrandTotal > creditLimit;
 
   const handleDirectOrder = async () => {
     if (cartSkuCount === 0) {
@@ -618,10 +656,9 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
       });
 
       if (res.data.success) {
-        setIsCartModalOpen(false);
         Alert.alert(
           'Order Placed! 🚀',
-          `Order ${res.data.order?.orderNumber} placed for ₹${(res.data.order?.totalAmount || cartSubtotal).toLocaleString()}. Morbi warehouse notified!`,
+          `Order ${res.data.order?.orderNumber} placed for ₹${(res.data.order?.totalAmount || cartGrandTotal).toLocaleString()}. Morbi warehouse notified!`,
           [
             {
               text: 'OK',
@@ -713,7 +750,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         </View>
         <TouchableOpacity
           style={styles.bellBtn}
-          onPress={() => setIsProfileOpen(true)}
+          onPress={() => setActiveTab('ACCOUNT')}
           activeOpacity={0.7}
         >
           <Text style={styles.bellIcon}>⚙️</Text>
@@ -918,7 +955,169 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 2: LIVE ORDERS & DELIVERY DISPATCH TRACKING */}
+      {/* TAB 2: WHOLESALE CART & CHECKOUT */}
+      {/* ========================================================================= */}
+      {activeTab === 'CART' && (
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+          <View style={styles.cartHeaderRow}>
+            <View>
+              <Text style={styles.sectionHeader}>{t.cartSummary || 'Order Cart & Checkout'}</Text>
+              <Text style={styles.cartSubMeta}>
+                {cartSkuCount} Products • {cartTotalPcs} Total Pcs
+              </Text>
+            </View>
+            {cartSkuCount > 0 && (
+              <TouchableOpacity
+                style={styles.cartClearBtn}
+                onPress={() =>
+                  Alert.alert('Clear Cart?', 'Remove all items from your wholesale cart?', [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Clear', style: 'destructive', onPress: () => setCart({}) },
+                  ])
+                }
+              >
+                <Text style={styles.cartClearText}>Clear All</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {cartSkuCount === 0 ? (
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyCardIcon}>🛒</Text>
+              <Text style={styles.emptyCardTitle}>{t.emptyCartTitle || 'Your Cart is Empty'}</Text>
+              <Text style={styles.emptyCardSub}>
+                {t.emptyCartSub || 'Browse the Catalog tab and add products to build your wholesale order.'}
+              </Text>
+              <TouchableOpacity
+                style={styles.emptyCardBtn}
+                onPress={() => setActiveTab('CATALOG')}
+              >
+                <Text style={styles.emptyCardBtnText}>{t.browseCatalog || 'Browse Catalog'}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
+              {Object.entries(cart).map(([itemKey, item]) => {
+                const qty = Number(item.quantity || 0);
+                const price = Number(item.price || 0);
+                const lineTotal = qty * price;
+                return (
+                  <View key={itemKey} style={styles.cartItemCard}>
+                    <View style={{ flex: 1, paddingRight: 10 }}>
+                      <Text style={styles.cartItemName} numberOfLines={2}>
+                        {item.productName}
+                      </Text>
+                      {item.variantName ? (
+                        <Text style={styles.cartItemVariant}>{item.variantName}</Text>
+                      ) : null}
+                      <Text style={styles.cartItemRate}>
+                        ₹{price.toLocaleString()}/{item.uom || 'pc'} • {item.boxQuantity || 1} pcs/box
+                      </Text>
+                    </View>
+
+                    <View style={styles.cartItemRight}>
+                      <View style={styles.cartQtyBox}>
+                        <TouchableOpacity
+                          style={styles.cartQtyBtn}
+                          onPress={() => handleCartItemQty(itemKey, qty - 1)}
+                        >
+                          <Text style={styles.cartQtyBtnText}>−</Text>
+                        </TouchableOpacity>
+                        <Text style={styles.cartQtyValue}>{qty}</Text>
+                        <TouchableOpacity
+                          style={styles.cartQtyBtn}
+                          onPress={() => handleCartItemQty(itemKey, qty + 1)}
+                        >
+                          <Text style={styles.cartQtyBtnText}>+</Text>
+                        </TouchableOpacity>
+                      </View>
+                      <Text style={styles.cartLineTotal}>₹{lineTotal.toLocaleString()}</Text>
+                    </View>
+                  </View>
+                );
+              })}
+
+              {/* Bill Type Toggle */}
+              <View style={styles.checkoutSectionCard}>
+                <Text style={styles.checkoutFieldLabel}>{t.billType || 'Select Bill Type'}</Text>
+                <View style={styles.billToggleRow}>
+                  <TouchableOpacity
+                    style={[styles.billOptionBtn, checkoutBillType === 'GST' && styles.billOptionActive]}
+                    onPress={() => setCheckoutBillType('GST')}
+                  >
+                    <Text style={[styles.billOptionText, checkoutBillType === 'GST' && styles.billOptionTextActive]}>
+                      🧾 {t.gstBill || 'GST Tax Invoice'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.billOptionBtn, checkoutBillType === 'NON_GST' && styles.billOptionActive]}
+                    onPress={() => setCheckoutBillType('NON_GST')}
+                  >
+                    <Text style={[styles.billOptionText, checkoutBillType === 'NON_GST' && styles.billOptionTextActive]}>
+                      📝 {t.roughBill || 'Non-GST (Estimate)'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <Text style={[styles.checkoutFieldLabel, { marginTop: 12 }]}>
+                  {t.deliveryNote || 'Delivery / Urgency Note (Optional)'}
+                </Text>
+                <TextInput
+                  style={styles.noteInput}
+                  value={checkoutNotes}
+                  onChangeText={setCheckoutNotes}
+                  placeholder="Transport name, urgent dispatch date, or remarks..."
+                  placeholderTextColor="#64748b"
+                  multiline
+                />
+              </View>
+
+              {exceedsCredit && (
+                <View style={styles.creditWarnBox}>
+                  <Text style={styles.creditWarnText}>
+                    ⚠️ {t.creditWarning || 'Order + dues exceeds your credit limit. Warehouse approval may apply.'}
+                  </Text>
+                </View>
+              )}
+
+              {/* Totals Summary & Place Order CTA */}
+              <View style={styles.checkoutSummaryCard}>
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Items Subtotal</Text>
+                  <Text style={styles.summaryValue}>₹{cartSubtotal.toLocaleString()}</Text>
+                </View>
+                {checkoutBillType === 'GST' && (
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.summaryLabel}>Estimated GST</Text>
+                    <Text style={styles.summaryValue}>₹{Math.round(cartGstEstimate).toLocaleString()}</Text>
+                  </View>
+                )}
+                <View style={[styles.summaryRow, styles.summaryGrandRow]}>
+                  <Text style={styles.summaryGrandLabel}>Estimated Total</Text>
+                  <Text style={styles.summaryGrandValue}>₹{Math.round(cartGrandTotal).toLocaleString()}</Text>
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.placeOrderBtn, submittingOrder && { opacity: 0.7 }]}
+                  disabled={submittingOrder}
+                  onPress={handleDirectOrder}
+                >
+                  {submittingOrder ? (
+                    <ActivityIndicator color="#ffffff" />
+                  ) : (
+                    <Text style={styles.placeOrderBtnText}>
+                      ✓ {t.placeOrder || 'Confirm & Place Order'}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </>
+          )}
+        </ScrollView>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 3: ORDER HISTORY */}
       {/* ========================================================================= */}
       {activeTab === 'ORDERS' && (
         <ScrollView
@@ -933,108 +1132,6 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
           }
           showsVerticalScrollIndicator={false}
         >
-          {/* Dynamic Live Order Dispatch Visual Tracking Card */}
-          {(() => {
-            const latestOrder = orders[0];
-            const fmtTime = (d) =>
-              d
-                ? new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
-                : 'Pending';
-
-            if (!latestOrder) {
-              return (
-                <View style={styles.dispatchCard}>
-                  <Text style={styles.dispatchTitle}>🚚 {t.liveTracking}</Text>
-                  <Text style={[styles.orderMeta, { marginTop: 6, marginBottom: 0 }]}>
-                    Place your first order from the Catalog tab to track live packing and dispatch.
-                  </Text>
-                </View>
-              );
-            }
-
-            if (latestOrder.status === 'CANCELLED') {
-              return (
-                <View style={[styles.dispatchCard, { borderColor: 'rgba(244, 63, 94, 0.45)' }]}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Text style={styles.dispatchTitle}>❌ {latestOrder.orderNumber}</Text>
-                    <Text style={[styles.statusBadgeText, { color: '#fb7185' }]}>
-                      {t.statusLabels.CANCELLED}
-                    </Text>
-                  </View>
-                  <Text style={[styles.orderMeta, { marginTop: 6, marginBottom: 0 }]}>
-                    This order was cancelled. Tap any order below to re-order items.
-                  </Text>
-                </View>
-              );
-            }
-
-            const stageMap = { PENDING: 1, PACKED: 2, DISPATCHED: 3, DELIVERED: 4 };
-            const stage = stageMap[latestOrder.status] || 1;
-
-            return (
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => setSelectedOrder(latestOrder)}
-                style={styles.dispatchCard}
-              >
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <Text style={styles.dispatchTitle}>🚚 {t.liveTracking}</Text>
-                  <Text style={styles.dispatchOrderNum}>{latestOrder.orderNumber}</Text>
-                </View>
-
-                <View style={styles.timelineRow}>
-                  <View style={styles.timelineStep}>
-                    <View style={[styles.stepCircle, styles.stepCircleDone]}>
-                      <Text style={styles.stepCircleText}>✓</Text>
-                    </View>
-                    <Text style={styles.stepLabelDone}>Punched</Text>
-                    <Text style={styles.stepTime}>{fmtTime(latestOrder.createdAt)}</Text>
-                  </View>
-
-                  <View style={stage >= 2 ? styles.timelineConnectorDone : styles.timelineConnectorPending} />
-
-                  <View style={styles.timelineStep}>
-                    <View style={[styles.stepCircle, stage >= 2 ? styles.stepCircleDone : styles.stepCirclePending]}>
-                      <Text style={styles.stepCircleText}>{stage >= 2 ? '✓' : '○'}</Text>
-                    </View>
-                    <Text style={stage >= 2 ? styles.stepLabelDone : styles.stepLabelPending}>Packed</Text>
-                    <Text style={styles.stepTime}>{stage >= 2 ? 'Ready' : 'In Queue'}</Text>
-                  </View>
-
-                  <View style={stage >= 3 ? styles.timelineConnectorActive : styles.timelineConnectorPending} />
-
-                  <View style={styles.timelineStep}>
-                    <View style={[styles.stepCircle, stage >= 4 ? styles.stepCircleDone : stage === 3 ? styles.stepCircleActive : styles.stepCirclePending]}>
-                      <Text style={styles.stepCircleText}>{stage >= 4 ? '✓' : stage === 3 ? '🚚' : '○'}</Text>
-                    </View>
-                    <Text style={stage >= 3 ? styles.stepLabelActive : styles.stepLabelPending}>On Route</Text>
-                    <Text style={styles.stepTime} numberOfLines={1}>
-                      {latestOrder.dispatchedAt ? fmtTime(latestOrder.dispatchedAt) : 'Awaiting'}
-                    </Text>
-                  </View>
-
-                  <View style={stage >= 4 ? styles.timelineConnectorDone : styles.timelineConnectorPending} />
-
-                  <View style={styles.timelineStep}>
-                    <View style={[styles.stepCircle, stage >= 4 ? styles.stepCircleDone : styles.stepCirclePending]}>
-                      <Text style={styles.stepCircleText}>{stage >= 4 ? '✓' : '○'}</Text>
-                    </View>
-                    <Text style={stage >= 4 ? styles.stepLabelDone : styles.stepLabelPending}>Delivered</Text>
-                    <Text style={styles.stepTime}>
-                      {latestOrder.deliveredAt ? fmtTime(latestOrder.deliveredAt) : '—'}
-                    </Text>
-                  </View>
-                </View>
-
-                {latestOrder.dispatchNotes ? (
-                  <Text style={[styles.orderMeta, { marginTop: 10, marginBottom: 0, color: '#38bdf8' }]} numberOfLines={1}>
-                    📝 {latestOrder.dispatchNotes}
-                  </Text>
-                ) : null}
-              </TouchableOpacity>
-            );
-          })()}
-
           <Text style={styles.sectionHeader}>{t.ordersHistory} ({orders.length}):</Text>
 
           {orders.length === 0 ? (
@@ -1071,9 +1168,9 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 3: LEDGER, CREDIT LIMIT & RECEIPTS */}
+      {/* TAB 4: ACCOUNT ALL-IN-ONE HUB (PROFILE, LEDGER, RECEIPTS, SUPPORT, SECURITY) */}
       {/* ========================================================================= */}
-      {activeTab === 'LEDGER' && (
+      {activeTab === 'ACCOUNT' && (
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           refreshControl={
@@ -1086,13 +1183,56 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
           }
           showsVerticalScrollIndicator={false}
         >
+          <Text style={styles.sectionHeader}>{t.profileTitle || 'My Account & All-in-One Hub'}</Text>
+
+          {/* Shop Profile Card */}
+          <View style={styles.acctProfileCard}>
+            <View style={styles.acctAvatar}>
+              <Text style={styles.acctAvatarText}>
+                {(shop?.shopName || user?.name || 'S').charAt(0).toUpperCase()}
+              </Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.acctShopName}>{shop?.shopName || user?.name || 'Shop Owner'}</Text>
+              <Text style={styles.acctOwnerMeta}>
+                {shop?.ownerName ? `${shop.ownerName} • ` : ''}{shop?.phone || user?.phone || ''}
+              </Text>
+              {shop?.city || shop?.address ? (
+                <Text style={styles.acctAddress} numberOfLines={2}>
+                  📍 {[shop?.address, shop?.city].filter(Boolean).join(', ')}
+                </Text>
+              ) : null}
+              {shop?.gstNumber ? (
+                <Text style={styles.acctGstPill}>GSTIN: {shop.gstNumber}</Text>
+              ) : null}
+            </View>
+          </View>
+
+          {/* Language Switcher */}
+          <View style={styles.acctCard}>
+            <Text style={styles.acctCardTitle}>🌐 {t.languageLabel || 'App Language'}</Text>
+            <View style={styles.langRow}>
+              {LANGUAGES.map((l) => (
+                <TouchableOpacity
+                  key={l.code}
+                  style={[styles.langBtn, lang === l.code && styles.langBtnActive]}
+                  onPress={() => handleChangeLang(l.code)}
+                >
+                  <Text style={[styles.langBtnText, lang === l.code && styles.langBtnTextActive]}>
+                    {l.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
           {/* Credit Limit & Health Gauge Card */}
           <View style={styles.creditCard}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <Text style={styles.creditTitle}>💳 {t.creditHealth}</Text>
               <Text style={styles.creditLimitTotal}>Limit: ₹{creditLimit.toLocaleString()}</Text>
             </View>
-            
+
             <View style={styles.progressBarBg}>
               <View style={[styles.progressBarFill, { width: `${creditUsagePercent}%` }]} />
             </View>
@@ -1103,7 +1243,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
             </View>
           </View>
 
-          {/* Outstanding Balances Card (Dual Balance Matrix) */}
+          {/* Outstanding Balances & Ledger Statement */}
           <View style={styles.duesCard}>
             <View style={styles.duesHeaderRow}>
               <Text style={styles.duesHeaderTitle}>{t.accountStatement}</Text>
@@ -1128,7 +1268,6 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
               </View>
             </View>
 
-            {/* Quick Payment & WhatsApp Actions */}
             <View style={styles.ledgerActionRow}>
               <TouchableOpacity
                 style={styles.ledgerPayBtn}
@@ -1154,21 +1293,47 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
 
           {/* Assigned Salesman / Support Desk */}
           {shop?.assignedSalesmen?.length > 0 && (
-            <TouchableOpacity style={styles.supportBanner} onPress={() => setIsProfileOpen(true)}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.supportBannerTitle}>📞 {t.supportDesk}</Text>
-                <Text style={styles.supportBannerSub}>
-                  {shop.assignedSalesmen.map((s) => `${s.name} (${s.phone})`).join(' • ')}
-                </Text>
-              </View>
-              <Text style={styles.notifViewProd}>Open →</Text>
-            </TouchableOpacity>
+            <View style={styles.acctCard}>
+              <Text style={styles.acctCardTitle}>📞 {t.supportDesk}</Text>
+              {shop.assignedSalesmen.map((s, idx) => (
+                <View
+                  key={s._id || s.phone || idx}
+                  style={[styles.salesmanRow, idx > 0 && { borderTopWidth: 1, borderTopColor: '#1e293b', paddingTop: 10, marginTop: 10 }]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.salesmanName}>{s.name || 'Sales Executive'}</Text>
+                    <Text style={styles.salesmanPhone}>{s.phone}</Text>
+                  </View>
+                  {s.phone ? (
+                    <View style={styles.salesmanActions}>
+                      <TouchableOpacity
+                        style={styles.callSmallBtn}
+                        onPress={() => Linking.openURL(`tel:${s.phone}`)}
+                      >
+                        <Text style={styles.smallActionText}>📞 {t.call || 'Call'}</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.waSmallBtn}
+                        onPress={() =>
+                          openWhatsAppMessage(
+                            s.phone,
+                            `Hello ${s.name || ''}, messaging from *${shop?.shopName || 'Shop'}*.`
+                          )
+                        }
+                      >
+                        <Text style={styles.smallActionText}>💬 {t.whatsapp || 'WhatsApp'}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
+                </View>
+              ))}
+            </View>
           )}
 
+          {/* Payment Receipts */}
           <Text style={styles.sectionHeader}>{t.paymentReceipts} ({payments.length}):</Text>
-
           {payments.length === 0 ? (
-            <Text style={styles.emptyText}>No payment receipts logged yet.</Text>
+            <Text style={[styles.emptyText, { marginBottom: 14 }]}>No payment receipts logged yet.</Text>
           ) : (
             payments.map((p) => (
               <View key={p._id} style={styles.orderCard}>
@@ -1188,6 +1353,54 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
               </View>
             ))
           )}
+
+          {/* Security: Inline Change Password */}
+          <View style={styles.acctCard}>
+            <TouchableOpacity
+              style={styles.acctToggleHeader}
+              onPress={() => setShowPasswordForm((prev) => !prev)}
+            >
+              <Text style={styles.acctCardTitle}>🔑 {t.changePassword || 'Change Password'}</Text>
+              <Text style={styles.acctChevron}>{showPasswordForm ? '▲' : '▼'}</Text>
+            </TouchableOpacity>
+
+            {showPasswordForm && (
+              <View style={{ marginTop: 10 }}>
+                <TextInput
+                  style={styles.passwordInput}
+                  value={currentPassword}
+                  onChangeText={setCurrentPassword}
+                  placeholder="Current Password"
+                  placeholderTextColor="#64748b"
+                  secureTextEntry
+                />
+                <TextInput
+                  style={styles.passwordInput}
+                  value={newPassword}
+                  onChangeText={setNewPassword}
+                  placeholder="New Password (min 6 chars)"
+                  placeholderTextColor="#64748b"
+                  secureTextEntry
+                />
+                <TouchableOpacity
+                  style={[styles.savePwdBtn, savingPassword && { opacity: 0.7 }]}
+                  disabled={savingPassword}
+                  onPress={handleChangePassword}
+                >
+                  {savingPassword ? (
+                    <ActivityIndicator color="#ffffff" />
+                  ) : (
+                    <Text style={styles.savePwdText}>Update Password</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+
+          {/* Logout */}
+          <TouchableOpacity style={styles.acctLogoutBtn} onPress={onLogout}>
+            <Text style={styles.acctLogoutText}>🚪 Log Out</Text>
+          </TouchableOpacity>
         </ScrollView>
       )}
 
@@ -1201,7 +1414,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
 
           <TouchableOpacity
             style={styles.cartBarBtn}
-            onPress={() => setIsCartModalOpen(true)}
+            onPress={() => setActiveTab('CART')}
           >
             <Text style={styles.cartBarBtnText}>{t.reviewCart} &rarr;</Text>
           </TouchableOpacity>
@@ -1209,7 +1422,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
       )}
 
       {/* ========================================================================= */}
-      {/* PERSISTENT BOTTOM NAVIGATION BAR (SHOP OWNER) */}
+      {/* PERSISTENT BOTTOM NAVIGATION BAR (4 TABS: CATALOG, CART, ORDERS, ACCOUNT) */}
       {/* ========================================================================= */}
       <View style={styles.bottomNavBar}>
         <TouchableOpacity
@@ -1224,21 +1437,38 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
 
         <TouchableOpacity
           style={styles.navItem}
-          onPress={() => setActiveTab('ORDERS')}
+          onPress={() => setActiveTab('CART')}
         >
-          <Text style={[styles.navIcon, activeTab === 'ORDERS' && styles.navIconActive]}>🚚</Text>
-          <Text style={[styles.navLabel, activeTab === 'ORDERS' && styles.navLabelActive]}>
-            {t.tabOrders}
+          <View style={styles.navIconWrap}>
+            <Text style={[styles.navIcon, activeTab === 'CART' && styles.navIconActive]}>🛒</Text>
+            {cartSkuCount > 0 && (
+              <View style={styles.navBadge}>
+                <Text style={styles.navBadgeText}>{cartSkuCount > 99 ? '99+' : cartSkuCount}</Text>
+              </View>
+            )}
+          </View>
+          <Text style={[styles.navLabel, activeTab === 'CART' && styles.navLabelActive]}>
+            {t.tabCart || 'Cart'}
           </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.navItem}
-          onPress={() => setActiveTab('LEDGER')}
+          onPress={() => setActiveTab('ORDERS')}
         >
-          <Text style={[styles.navIcon, activeTab === 'LEDGER' && styles.navIconActive]}>📑</Text>
-          <Text style={[styles.navLabel, activeTab === 'LEDGER' && styles.navLabelActive]}>
-            {t.tabLedger}
+          <Text style={[styles.navIcon, activeTab === 'ORDERS' && styles.navIconActive]}>📦</Text>
+          <Text style={[styles.navLabel, activeTab === 'ORDERS' && styles.navLabelActive]}>
+            {t.tabOrders || 'Orders'}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.navItem}
+          onPress={() => setActiveTab('ACCOUNT')}
+        >
+          <Text style={[styles.navIcon, activeTab === 'ACCOUNT' && styles.navIconActive]}>👤</Text>
+          <Text style={[styles.navLabel, activeTab === 'ACCOUNT' && styles.navLabelActive]}>
+            {t.tabAccount || 'Account'}
           </Text>
         </TouchableOpacity>
       </View>
@@ -1247,26 +1477,6 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         visible={!!zoomPhoto}
         photo={zoomPhoto}
         onClose={() => setZoomPhoto(null)}
-      />
-
-      <CartCheckoutModal
-        visible={isCartModalOpen}
-        cartItems={Object.values(cart)}
-        billType={checkoutBillType}
-        onChangeBillType={setCheckoutBillType}
-        dispatchNotes={checkoutNotes}
-        onChangeNotes={setCheckoutNotes}
-        onUpdateQty={handleCartItemQty}
-        onClearCart={() => {
-          setCart({});
-          setIsCartModalOpen(false);
-        }}
-        onSubmitOrder={handleDirectOrder}
-        submitting={submittingOrder}
-        totalDue={totalDue}
-        creditLimit={creditLimit}
-        t={t}
-        onClose={() => setIsCartModalOpen(false)}
       />
 
       <ProductDetailModal
@@ -1295,16 +1505,6 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         t={t}
         onReorder={handleReorder}
         onClose={() => setSelectedOrder(null)}
-      />
-
-      <ProfileSettingsModal
-        visible={isProfileOpen}
-        user={user}
-        shop={shop}
-        lang={lang}
-        onChangeLang={handleChangeLang}
-        t={t}
-        onClose={() => setIsProfileOpen(false)}
       />
 
       <PaymentNotifyModal
@@ -2395,5 +2595,434 @@ const styles = StyleSheet.create({
     color: '#94a3b8',
     fontSize: 11,
     marginTop: 2,
+  },
+  navIconWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -12,
+    backgroundColor: '#ef4444',
+    borderRadius: 9,
+    minWidth: 16,
+    height: 16,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navBadgeText: {
+    color: '#ffffff',
+    fontSize: 9,
+    fontWeight: 'bold',
+  },
+  cartHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  cartSubMeta: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginTop: -6,
+  },
+  cartClearBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: 'rgba(244, 63, 94, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(244, 63, 94, 0.35)',
+  },
+  cartClearText: {
+    color: '#fb7185',
+    fontSize: 11,
+    fontWeight: 'bold',
+  },
+  emptyCard: {
+    backgroundColor: '#0f172a',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 28,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  emptyCardIcon: {
+    fontSize: 38,
+    marginBottom: 10,
+  },
+  emptyCardTitle: {
+    color: '#ffffff',
+    fontSize: 16,
+    fontWeight: 'bold',
+    marginBottom: 6,
+  },
+  emptyCardSub: {
+    color: '#94a3b8',
+    fontSize: 12,
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 16,
+  },
+  emptyCardBtn: {
+    backgroundColor: '#0284c7',
+    borderRadius: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  emptyCardBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+  cartItemCard: {
+    backgroundColor: '#0f172a',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 12,
+    marginBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  cartItemName: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+  cartItemVariant: {
+    color: '#38bdf8',
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  cartItemRate: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginTop: 3,
+  },
+  cartItemRight: {
+    alignItems: 'flex-end',
+  },
+  cartQtyBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#020617',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#334155',
+    overflow: 'hidden',
+  },
+  cartQtyBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  cartQtyBtnText: {
+    color: '#38bdf8',
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
+  cartQtyValue: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: 'bold',
+    minWidth: 26,
+    textAlign: 'center',
+  },
+  cartLineTotal: {
+    color: '#10b981',
+    fontSize: 13,
+    fontWeight: 'bold',
+    marginTop: 6,
+  },
+  checkoutSectionCard: {
+    backgroundColor: '#0f172a',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 12,
+    marginTop: 4,
+    marginBottom: 10,
+  },
+  checkoutFieldLabel: {
+    color: '#cbd5e1',
+    fontSize: 12,
+    fontWeight: 'bold',
+    marginBottom: 8,
+  },
+  billToggleRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  billOptionBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#334155',
+    backgroundColor: '#020617',
+    alignItems: 'center',
+  },
+  billOptionActive: {
+    backgroundColor: 'rgba(14, 165, 233, 0.16)',
+    borderColor: '#38bdf8',
+  },
+  billOptionText: {
+    color: '#94a3b8',
+    fontSize: 11,
+    fontWeight: 'bold',
+  },
+  billOptionTextActive: {
+    color: '#38bdf8',
+  },
+  noteInput: {
+    backgroundColor: '#020617',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#334155',
+    color: '#ffffff',
+    fontSize: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    minHeight: 54,
+    textAlignVertical: 'top',
+  },
+  creditWarnBox: {
+    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.45)',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 10,
+  },
+  creditWarnText: {
+    color: '#fbbf24',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  checkoutSummaryCard: {
+    backgroundColor: '#0f172a',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 14,
+    marginBottom: 16,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  summaryLabel: {
+    color: '#94a3b8',
+    fontSize: 12,
+  },
+  summaryValue: {
+    color: '#e2e8f0',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  summaryGrandRow: {
+    borderTopWidth: 1,
+    borderTopColor: '#1e293b',
+    paddingTop: 8,
+    marginTop: 4,
+    marginBottom: 12,
+  },
+  summaryGrandLabel: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  summaryGrandValue: {
+    color: '#38bdf8',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  placeOrderBtn: {
+    backgroundColor: '#059669',
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: 'center',
+  },
+  placeOrderBtnText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  acctProfileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0f172a',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 14,
+    marginBottom: 12,
+    gap: 12,
+  },
+  acctAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#0284c7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  acctAvatarText: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: 'bold',
+  },
+  acctShopName: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: 'bold',
+  },
+  acctOwnerMeta: {
+    color: '#cbd5e1',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  acctAddress: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginTop: 3,
+  },
+  acctGstPill: {
+    color: '#38bdf8',
+    fontSize: 10,
+    fontWeight: 'bold',
+    marginTop: 4,
+  },
+  acctCard: {
+    backgroundColor: '#0f172a',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 13,
+    marginBottom: 12,
+  },
+  acctCardTitle: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+  langRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  langBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 9,
+    backgroundColor: '#020617',
+    borderWidth: 1,
+    borderColor: '#334155',
+    alignItems: 'center',
+  },
+  langBtnActive: {
+    backgroundColor: 'rgba(14, 165, 233, 0.16)',
+    borderColor: '#38bdf8',
+  },
+  langBtnText: {
+    color: '#94a3b8',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  langBtnTextActive: {
+    color: '#38bdf8',
+  },
+  salesmanRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 10,
+  },
+  salesmanName: {
+    color: '#e2e8f0',
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+  salesmanPhone: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  salesmanActions: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  callSmallBtn: {
+    backgroundColor: '#0284c7',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  waSmallBtn: {
+    backgroundColor: '#059669',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  smallActionText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: 'bold',
+  },
+  acctToggleHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  acctChevron: {
+    color: '#94a3b8',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  passwordInput: {
+    backgroundColor: '#020617',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#334155',
+    color: '#ffffff',
+    fontSize: 13,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 8,
+  },
+  savePwdBtn: {
+    backgroundColor: '#0284c7',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  savePwdText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+  acctLogoutBtn: {
+    backgroundColor: 'rgba(244, 63, 94, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(244, 63, 94, 0.45)',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: 4,
+    marginBottom: 18,
+  },
+  acctLogoutText: {
+    color: '#fb7185',
+    fontSize: 13,
+    fontWeight: 'bold',
   },
 });
