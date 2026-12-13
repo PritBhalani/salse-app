@@ -122,6 +122,16 @@ class DatabaseStore {
           });
         }
 
+        if (
+          targetColName === 'users' &&
+          toSave.password &&
+          !String(toSave.password).startsWith('$2')
+        ) {
+          const salt = await bcrypt.genSalt(10);
+          toSave.password = await bcrypt.hash(String(toSave.password), salt);
+          cloned.password = toSave.password;
+        }
+
         toSave.updatedAt = new Date();
 
         if (idx !== -1) {

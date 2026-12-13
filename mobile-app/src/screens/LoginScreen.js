@@ -43,10 +43,19 @@ export const LoginScreen = ({ onLoginSuccess }) => {
       });
 
       if (res.data.success) {
+        const loggedUser = res.data.user;
+        if (loggedUser?.role === 'ADMIN' || loggedUser?.role === 'WAREHOUSE') {
+          Alert.alert(
+            'Web Portal Account',
+            'Boss and Warehouse accounts use the Web Admin Portal (https://salse-app.onrender.com). Please sign in here using a Salesman or Shop Owner account.'
+          );
+          setLoading(false);
+          return;
+        }
         setAuthToken(res.data.token);
-        setDeviceId(res.data.user?.deviceId || installDeviceId);
-        await saveUserSession(res.data.user, res.data.token);
-        onLoginSuccess(res.data.user);
+        setDeviceId(loggedUser?.deviceId || installDeviceId);
+        await saveUserSession(loggedUser, res.data.token);
+        onLoginSuccess(loggedUser);
       }
     } catch (err) {
       // Offline fallback check: If phone matches cached user on device

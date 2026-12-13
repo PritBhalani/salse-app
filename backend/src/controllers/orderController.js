@@ -49,7 +49,8 @@ export const createOrder = async (req, res) => {
         return res.status(400).json({ success: false, message: `Invalid quantity for "${product.name}"` });
       }
 
-      if (product.isOutOfStock) {
+      const enforceStockLock = req.user?.role !== 'SHOP_OWNER';
+      if (enforceStockLock && product.isOutOfStock) {
         return res.status(400).json({ success: false, message: `"${product.name}" is currently marked Out of Stock` });
       }
 
@@ -57,7 +58,7 @@ export const createOrder = async (req, res) => {
       let matchedVariant = null;
       if (product.hasVariants && variantName && product.variants?.length > 0) {
         matchedVariant = product.variants.find((vr) => vr.size === variantName);
-        if (matchedVariant && matchedVariant.isOutOfStock) {
+        if (enforceStockLock && matchedVariant && matchedVariant.isOutOfStock) {
           return res.status(400).json({
             success: false,
             message: `"${product.name} (${variantName})" is currently Out of Stock`,
@@ -66,7 +67,11 @@ export const createOrder = async (req, res) => {
       }
 
       const boxCount = item.boxCount || Math.floor(quantity / (product.boxQuantity || 1));
-      const price = item.customPrice !== undefined ? parseFloat(item.customPrice) : product.basePrice;
+      const authoritativePrice = matchedVariant ? matchedVariant.basePrice : product.basePrice;
+      const price =
+        req.user?.role === 'SHOP_OWNER' || item.customPrice === undefined
+          ? authoritativePrice
+          : parseFloat(item.customPrice);
       if (!Number.isFinite(price) || price < 0) {
         return res.status(400).json({ success: false, message: `Invalid price for "${product.name}"` });
       }
@@ -116,7 +121,13 @@ export const createOrder = async (req, res) => {
     const totalAmount = subtotal + gstTotal;
     const orderNumber = await generateOrderNumber();
 
-    const channel = orderChannel || (isWithoutVisit ? 'PHONE_ORDER' : 'IN_PERSON_BEAT');
+    const channel =
+      orderChannel ||
+      (req.user?.role === 'SHOP_OWNER'
+        ? 'DIRECT_REORDER'
+        : isWithoutVisit
+        ? 'PHONE_ORDER'
+        : 'IN_PERSON_BEAT');
     const remoteFlag = isWithoutVisit || channel === 'PHONE_ORDER';
 
     const order = await Order.create({

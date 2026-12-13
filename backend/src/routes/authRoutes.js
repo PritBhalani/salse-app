@@ -3,6 +3,7 @@ import {
   loginUser,
   createUser,
   getMe,
+  changePassword,
   getUsers,
   resetDevice,
   updateUser,
@@ -15,6 +16,7 @@ const router = express.Router();
 
 router.post('/login', loginUser);
 router.get('/me', protect, getMe);
+router.patch('/change-password', protect, changePassword);
 router.get('/users', protect, authorize('ADMIN', 'WAREHOUSE'), getUsers);
 router.post('/users', protect, authorize('ADMIN'), createUser);
 router.put('/users/:id', protect, authorize('ADMIN'), updateUser);

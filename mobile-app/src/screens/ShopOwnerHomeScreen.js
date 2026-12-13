@@ -17,8 +17,17 @@ import {
 import { io } from 'socket.io-client';
 import * as Notifications from 'expo-notifications';
 import { BASE_URL, mobileAPI } from '../config/api';
-import { getUserSession } from '../utils/offlineSync';
+import { getLocalCatalog, getUserSession, saveLocalCatalog } from '../utils/offlineSync';
+import { getSavedLanguage, saveLanguage, SHOP_STRINGS } from '../utils/shopTranslations';
 import { ImageZoomModal } from '../components/ImageZoomModal';
+import {
+  CartCheckoutModal,
+  OrderDetailModal,
+  PaymentNotifyModal,
+  ProductDetailModal,
+  ProfileSettingsModal,
+  openWhatsAppMessage,
+} from '../components/ShopOwnerModals';
 
 // =========================================================================
 // MEMOIZED HIGH-PERFORMANCE 2-COLUMN PRODUCT CATALOG CARD
@@ -32,6 +41,7 @@ const RetailerProductCard = React.memo(
     onUpdateCart,
     onSetDirectQuantity,
     onZoomPhoto,
+    onOpenDetail,
   }) => {
     const hasVars = Boolean(product.hasVariants && product.variants?.length > 0);
     const currentVarIdx = selectedVarIdx ?? 0;
@@ -39,12 +49,11 @@ const RetailerProductCard = React.memo(
 
     const activePrice = activeVar ? activeVar.basePrice : product.basePrice || 0;
     const activeBoxQty = activeVar ? activeVar.boxQuantity : product.boxQuantity || 1;
-    const isOutOfStock = activeVar ? activeVar.isOutOfStock : product.isOutOfStock;
 
     const inputRef = useRef(null);
 
     return (
-      <View style={[styles.gridCard, isOutOfStock && styles.gridCardDisabled]}>
+      <View style={styles.gridCard}>
         <View>
           {/* Square Photo Container with Tap to Zoom & Brand Tag */}
           <TouchableOpacity
@@ -77,13 +86,15 @@ const RetailerProductCard = React.memo(
             ) : null}
           </TouchableOpacity>
 
-          {/* Title & Category */}
-          <Text style={styles.gridProdName} numberOfLines={2}>
-            {product.name}
-          </Text>
-          <Text style={styles.gridProdCategory} numberOfLines={1}>
-            {product.category || 'Hardware'}
-          </Text>
+          {/* Title & Category (tap to open details) */}
+          <TouchableOpacity activeOpacity={0.7} onPress={() => onOpenDetail(product)}>
+            <Text style={styles.gridProdName} numberOfLines={2}>
+              {product.name}
+            </Text>
+            <Text style={styles.gridProdCategory} numberOfLines={1}>
+              {product.category || 'Hardware'} • Details →
+            </Text>
+          </TouchableOpacity>
 
           {/* Size Variant Chips */}
           {hasVars && (
@@ -124,62 +135,56 @@ const RetailerProductCard = React.memo(
         </View>
 
         {/* Stepper / Controls */}
-        {isOutOfStock ? (
-          <View style={styles.gridOutOfStockBanner}>
-            <Text style={styles.gridOutOfStockText}>Out of Stock</Text>
-          </View>
-        ) : (
-          <View style={styles.gridActionContainer}>
-            <TouchableOpacity
-              style={styles.gridBoxBtn}
-              onPress={() => onUpdateCart(product, activeVar, 1, activeBoxQty)}
-              activeOpacity={0.75}
-            >
-              <Text style={styles.gridBoxBtnText}>+1 Box ({activeBoxQty} pcs)</Text>
-            </TouchableOpacity>
+        <View style={styles.gridActionContainer}>
+          <TouchableOpacity
+            style={styles.gridBoxBtn}
+            onPress={() => onUpdateCart(product, activeVar, 1, activeBoxQty)}
+            activeOpacity={0.75}
+          >
+            <Text style={styles.gridBoxBtnText}>+1 Box ({activeBoxQty} pcs)</Text>
+          </TouchableOpacity>
 
-            <View style={styles.gridStepper}>
-              <TouchableOpacity
-                style={styles.gridStepperBtn}
-                onPress={() => onUpdateCart(product, activeVar, -1, 1)}
-                activeOpacity={0.7}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <Text style={styles.gridStepperBtnText}>-</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.gridStepperInputContainer}
-                onPress={() => inputRef.current && inputRef.current.focus()}
-                activeOpacity={0.7}
-              >
-                <TextInput
-                  ref={inputRef}
-                  style={styles.gridStepperInput}
-                  keyboardType="number-pad"
-                  value={qtyInCart > 0 ? String(qtyInCart) : ''}
-                  placeholder="0"
-                  placeholderTextColor="#64748b"
-                  onChangeText={(text) => {
-                    const clean = text.replace(/[^0-9]/g, '');
-                    const val = clean === '' ? 0 : parseInt(clean, 10);
-                    onSetDirectQuantity(product, activeVar, Math.min(99999, val));
-                  }}
-                  selectTextOnFocus
-                  maxLength={5}
-                />
-                <Text style={styles.gridStepperUnitText}>pcs</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.gridStepperBtn}
-                onPress={() => onUpdateCart(product, activeVar, 1, 1)}
-                activeOpacity={0.7}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <Text style={styles.gridStepperBtnText}>+</Text>
-              </TouchableOpacity>
-            </View>
+          <View style={styles.gridStepper}>
+            <TouchableOpacity
+              style={styles.gridStepperBtn}
+              onPress={() => onUpdateCart(product, activeVar, -1, 1)}
+              activeOpacity={0.7}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            >
+              <Text style={styles.gridStepperBtnText}>-</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.gridStepperInputContainer}
+              onPress={() => inputRef.current && inputRef.current.focus()}
+              activeOpacity={0.7}
+            >
+              <TextInput
+                ref={inputRef}
+                style={styles.gridStepperInput}
+                keyboardType="number-pad"
+                value={qtyInCart > 0 ? String(qtyInCart) : ''}
+                placeholder="0"
+                placeholderTextColor="#64748b"
+                onChangeText={(text) => {
+                  const clean = text.replace(/[^0-9]/g, '');
+                  const val = clean === '' ? 0 : parseInt(clean, 10);
+                  onSetDirectQuantity(product, activeVar, Math.min(99999, val));
+                }}
+                selectTextOnFocus
+                maxLength={5}
+              />
+              <Text style={styles.gridStepperUnitText}>pcs</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.gridStepperBtn}
+              onPress={() => onUpdateCart(product, activeVar, 1, 1)}
+              activeOpacity={0.7}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            >
+              <Text style={styles.gridStepperBtnText}>+</Text>
+            </TouchableOpacity>
           </View>
-        )}
+        </View>
       </View>
     );
   }
@@ -194,6 +199,8 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
   const [catalog, setCatalog] = useState([]);
   const [catalogSearch, setCatalogSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
+  const [selectedBrand, setSelectedBrand] = useState('ALL');
+  const [newArrivalsOnly, setNewArrivalsOnly] = useState(false);
   const [cart, setCart] = useState({});
   const [selectedVariants, setSelectedVariants] = useState({});
   const [submittingOrder, setSubmittingOrder] = useState(false);
@@ -204,6 +211,23 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [isNotifModalOpen, setIsNotifModalOpen] = useState(false);
   const [liveBanner, setLiveBanner] = useState(null);
+
+  // New Shop Owner feature states
+  const [lang, setLang] = useState('en');
+  const [isCartModalOpen, setIsCartModalOpen] = useState(false);
+  const [checkoutBillType, setCheckoutBillType] = useState('NON_GST');
+  const [checkoutNotes, setCheckoutNotes] = useState('');
+  const [detailProduct, setDetailProduct] = useState(null);
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+
+  const t = SHOP_STRINGS[lang] || SHOP_STRINGS.en;
+
+  const handleChangeLang = useCallback((code) => {
+    setLang(code);
+    saveLanguage(code);
+  }, []);
 
   const fetchNotifications = useCallback(async () => {
     try {
@@ -221,11 +245,13 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
     setLoading(true);
     setFetchError(null);
 
-    // 1. Fetch Products Catalog
+    // 1. Fetch Products Catalog & update offline cache
     try {
       const productsRes = await mobileAPI.get('/products');
       if (productsRes.data?.success) {
-        setCatalog(productsRes.data.products || []);
+        const list = productsRes.data.products || [];
+        setCatalog(list);
+        saveLocalCatalog(list);
       }
     } catch (err) {
       console.warn('Could not fetch catalog products:', err.message);
@@ -259,6 +285,9 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         const sRes = await mobileAPI.get(`/shops/${shopId}`);
         if (sRes.data?.success) {
           setShop(sRes.data.shop);
+          if (sRes.data.shop?.gstNumber) {
+            setCheckoutBillType((prev) => prev || 'GST');
+          }
         }
       } catch (err) {
         console.warn('Could not fetch shop profile:', err.message);
@@ -275,6 +304,12 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
   };
 
   useEffect(() => {
+    getSavedLanguage().then(setLang);
+    getLocalCatalog().then((cached) => {
+      if (Array.isArray(cached) && cached.length > 0) {
+        setCatalog((prev) => (prev.length === 0 ? cached : prev));
+      }
+    });
     fetchData();
     fetchNotifications();
   }, []);
@@ -402,6 +437,29 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
     return ['ALL', ...Array.from(new Set(catalog.map((p) => p.category).filter(Boolean)))];
   }, [catalog]);
 
+  const brands = useMemo(() => {
+    return ['ALL', ...Array.from(new Set(catalog.map((p) => p.brand).filter(Boolean)))];
+  }, [catalog]);
+
+  // Frequently ordered items derived from shop's order history
+  const frequentProducts = useMemo(() => {
+    if (!orders.length || !catalog.length) return [];
+    const freqMap = {};
+    orders.forEach((o) => {
+      (o.items || []).forEach((it) => {
+        const pid = it.product?._id || it.product;
+        if (pid) freqMap[pid] = (freqMap[pid] || 0) + (it.quantity || 1);
+      });
+    });
+    const catalogMap = {};
+    catalog.forEach((p) => { catalogMap[p._id] = p; });
+    return Object.entries(freqMap)
+      .sort((a, b) => b[1] - a[1])
+      .map(([pid]) => catalogMap[pid])
+      .filter(Boolean)
+      .slice(0, 8);
+  }, [orders, catalog]);
+
   const handleSelectVariant = useCallback((prodId, vIdx) => {
     setSelectedVariants((prev) => ({ ...prev, [prodId]: vIdx }));
   }, []);
@@ -431,6 +489,8 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
           sku: itemSku,
           price: itemPrice,
           boxQuantity: itemBoxQty,
+          gstPercentage: p.gstPercentage ?? 18,
+          uom: p.uom || 'pc',
           quantity: next,
         },
       };
@@ -461,11 +521,69 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
           sku: itemSku,
           price: itemPrice,
           boxQuantity: itemBoxQty,
+          gstPercentage: p.gstPercentage ?? 18,
+          uom: p.uom || 'pc',
           quantity: next,
         },
       };
     });
   }, []);
+
+  const handleCartItemQty = useCallback((itemKey, nextQty) => {
+    setCart((prev) => {
+      if (!prev[itemKey]) return prev;
+      if (nextQty <= 0) {
+        const copy = { ...prev };
+        delete copy[itemKey];
+        return copy;
+      }
+      return {
+        ...prev,
+        [itemKey]: { ...prev[itemKey], quantity: Math.min(99999, nextQty) },
+      };
+    });
+  }, []);
+
+  const handleReorder = useCallback(
+    (order) => {
+      const catalogMap = {};
+      catalog.forEach((p) => { catalogMap[p._id] = p; });
+      const nextCart = {};
+      (order.items || []).forEach((it) => {
+        const pid = it.product?._id || it.product;
+        const prod = catalogMap[pid];
+        if (!pid) return;
+        const varName = it.variantName || '';
+        const matchedVar =
+          varName && prod?.variants?.length
+            ? prod.variants.find((v) => v.size === varName)
+            : null;
+        const key = varName ? `${pid}___${varName}` : pid;
+        nextCart[key] = {
+          productId: pid,
+          productName: prod?.name || it.name,
+          variantName: varName,
+          sku: matchedVar?.sku || it.sku || prod?.sku || '',
+          price: matchedVar ? matchedVar.basePrice : prod ? prod.basePrice : it.price,
+          boxQuantity: matchedVar?.boxQuantity || prod?.boxQuantity || 1,
+          gstPercentage: prod?.gstPercentage ?? 18,
+          uom: prod?.uom || 'pc',
+          quantity: it.quantity || 1,
+        };
+      });
+
+      if (Object.keys(nextCart).length === 0) {
+        Alert.alert('Unavailable', 'Products from this order are no longer in the active catalog.');
+        return;
+      }
+      setCart(nextCart);
+      setCheckoutBillType(order.billType || (shop?.gstNumber ? 'GST' : 'NON_GST'));
+      setSelectedOrder(null);
+      setActiveTab('CATALOG');
+      setIsCartModalOpen(true);
+    },
+    [catalog, shop]
+  );
 
   let cartSubtotal = 0;
   let cartTotalPcs = 0;
@@ -481,35 +599,35 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
       return;
     }
 
-    const items = Object.values(cart).map((item) => {
-      return {
-        productId: item.productId,
-        variantName: item.variantName || '',
-        sku: item.sku || '',
-        quantity: item.quantity,
-        boxCount: Math.ceil(item.quantity / (item.boxQuantity || 1)),
-        customPrice: item.price,
-      };
-    });
+    const items = Object.values(cart).map((item) => ({
+      productId: item.productId,
+      variantName: item.variantName || '',
+      sku: item.sku || '',
+      quantity: item.quantity,
+      boxCount: Math.ceil(item.quantity / (item.boxQuantity || 1)),
+    }));
 
     setSubmittingOrder(true);
     try {
       const res = await mobileAPI.post('/orders', {
         shopId: shop?._id || user?.shopId,
-        billType: 'NON_GST',
+        billType: checkoutBillType,
+        orderChannel: 'DIRECT_REORDER',
         items,
-        dispatchNotes: 'Direct 1-Click Order from Shop Owner Mobile App (Blinkit Quick Re-order)',
+        dispatchNotes: checkoutNotes.trim() || 'Direct Order from Shop Owner Mobile App',
       });
 
       if (res.data.success) {
+        setIsCartModalOpen(false);
         Alert.alert(
-          'Restock Order Punched! 🚀',
-          `Order ${res.data.order?.orderNumber} placed for ₹${cartSubtotal.toLocaleString()}. Morbi warehouse notified!`,
+          'Order Placed! 🚀',
+          `Order ${res.data.order?.orderNumber} placed for ₹${(res.data.order?.totalAmount || cartSubtotal).toLocaleString()}. Morbi warehouse notified!`,
           [
             {
               text: 'OK',
               onPress: () => {
                 setCart({});
+                setCheckoutNotes('');
                 fetchData();
                 setActiveTab('ORDERS');
               },
@@ -526,16 +644,29 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
 
   const filteredCatalog = useMemo(() => {
     const q = catalogSearch.toLowerCase().trim();
-    return catalog.filter((p) => {
+    const twoWeeksAgo = Date.now() - 14 * 24 * 60 * 60 * 1000;
+    const list = catalog.filter((p) => {
       const matchesSearch =
         !q ||
         p.name?.toLowerCase().includes(q) ||
         p.brand?.toLowerCase().includes(q) ||
-        p.category?.toLowerCase().includes(q);
+        p.category?.toLowerCase().includes(q) ||
+        p.sku?.toLowerCase().includes(q);
       const matchesCat = selectedCategory === 'ALL' || p.category === selectedCategory;
-      return matchesSearch && matchesCat;
+      const matchesBrand = selectedBrand === 'ALL' || p.brand === selectedBrand;
+      const matchesNew =
+        !newArrivalsOnly ||
+        (p.createdAt && new Date(p.createdAt).getTime() >= twoWeeksAgo);
+      return matchesSearch && matchesCat && matchesBrand && matchesNew;
     });
-  }, [catalog, catalogSearch, selectedCategory]);
+    if (newArrivalsOnly && list.length === 0 && !q && selectedCategory === 'ALL' && selectedBrand === 'ALL') {
+      // Fallback: show latest 20 products if none created within 14 days
+      return [...catalog]
+        .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+        .slice(0, 20);
+    }
+    return list;
+  }, [catalog, catalogSearch, selectedCategory, selectedBrand, newArrivalsOnly]);
 
   const renderCatalogItem = useCallback(
     ({ item }) => {
@@ -554,6 +685,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
           onUpdateCart={handleUpdateCart}
           onSetDirectQuantity={handleSetDirectQuantity}
           onZoomPhoto={setZoomPhoto}
+          onOpenDetail={setDetailProduct}
         />
       );
     },
@@ -579,6 +711,13 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
             Owner: {user?.name || 'Retailer'} • Verified B2B Account
           </Text>
         </View>
+        <TouchableOpacity
+          style={styles.bellBtn}
+          onPress={() => setIsProfileOpen(true)}
+          activeOpacity={0.7}
+        >
+          <Text style={styles.bellIcon}>⚙️</Text>
+        </TouchableOpacity>
         <TouchableOpacity
           style={styles.bellBtn}
           onPress={() => {
@@ -652,8 +791,8 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
           ListHeaderComponent={
             <View style={{ marginBottom: 10 }}>
               <View style={styles.tabBanner}>
-                <Text style={styles.tabBannerTitle}>🛍️ Quick-Commerce Wholesale Catalog</Text>
-                <Text style={styles.tabBannerSubtitle}>Direct 1-click re-stock from Morbi central warehouse</Text>
+                <Text style={styles.tabBannerTitle}>🛍️ {t.catalogTitle}</Text>
+                <Text style={styles.tabBannerSubtitle}>{t.catalogSub}</Text>
               </View>
 
               {/* Search Catalog */}
@@ -663,7 +802,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                 </View>
                 <TextInput
                   style={styles.searchInputField}
-                  placeholder="Search Astral CPVC, Jaquar bib cocks, Cera basins..."
+                  placeholder={t.searchPlaceholder}
                   placeholderTextColor="#64748b"
                   value={catalogSearch}
                   onChangeText={setCatalogSearch}
@@ -682,8 +821,16 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                 )}
               </View>
 
-              {/* Category Pills Bar */}
+              {/* Category Pills Bar + New Arrivals */}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryScroll}>
+                <TouchableOpacity
+                  style={[styles.categoryChip, newArrivalsOnly && styles.categoryChipNewActive]}
+                  onPress={() => setNewArrivalsOnly((v) => !v)}
+                >
+                  <Text style={[styles.categoryChipText, newArrivalsOnly && styles.categoryChipTextActive]}>
+                    🆕 {t.newArrivals}
+                  </Text>
+                </TouchableOpacity>
                 {categories.map((cat) => (
                   <TouchableOpacity
                     key={cat}
@@ -699,11 +846,64 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                         selectedCategory === cat && styles.categoryChipTextActive,
                       ]}
                     >
-                      {cat === 'ALL' ? '🌟 All Items' : cat}
+                      {cat === 'ALL' ? `🌟 ${t.allItems}` : cat}
                     </Text>
                   </TouchableOpacity>
                 ))}
               </ScrollView>
+
+              {/* Brand Filter Pills */}
+              {brands.length > 2 && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.categoryScroll, { marginTop: 6 }]}>
+                  {brands.map((br) => (
+                    <TouchableOpacity
+                      key={br}
+                      style={[
+                        styles.brandChip,
+                        selectedBrand === br && styles.brandChipActive,
+                      ]}
+                      onPress={() => setSelectedBrand(br)}
+                    >
+                      <Text
+                        style={[
+                          styles.brandChipText,
+                          selectedBrand === br && styles.brandChipTextActive,
+                        ]}
+                      >
+                        {br === 'ALL' ? t.allBrands : br}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
+
+              {/* Frequently Ordered Strip */}
+              {frequentProducts.length > 0 && !catalogSearch && selectedCategory === 'ALL' && selectedBrand === 'ALL' && !newArrivalsOnly && (
+                <View style={{ marginTop: 10 }}>
+                  <Text style={styles.frequentStripTitle}>⭐ {t.regularItems}</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    {frequentProducts.map((fp) => {
+                      const fpVar = fp.hasVariants && fp.variants?.length ? fp.variants[0] : null;
+                      const fpPrice = fpVar ? fpVar.basePrice : fp.basePrice || 0;
+                      const fpBox = fpVar ? fpVar.boxQuantity : fp.boxQuantity || 1;
+                      return (
+                        <View key={fp._id} style={styles.frequentCard}>
+                          <TouchableOpacity onPress={() => setDetailProduct(fp)} activeOpacity={0.75}>
+                            <Text style={styles.frequentName} numberOfLines={1}>{fp.name}</Text>
+                            <Text style={styles.frequentMeta}>₹{fpPrice} • Box {fpBox}</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.frequentAddBtn}
+                            onPress={() => handleUpdateCart(fp, fpVar, 1, fpBox)}
+                          >
+                            <Text style={styles.frequentAddText}>+1 Box</Text>
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              )}
             </View>
           }
           ListEmptyComponent={
@@ -733,68 +933,126 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
           }
           showsVerticalScrollIndicator={false}
         >
-          {/* Live Order Dispatch Visual Tracking Card */}
-          <View style={styles.dispatchCard}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <Text style={styles.dispatchTitle}>🚚 Live Order Delivery Tracking</Text>
-              <Text style={styles.dispatchOrderNum}>
-                {orders.length > 0 ? orders[0].orderNumber : 'ORD-2026-0001'}
-              </Text>
-            </View>
+          {/* Dynamic Live Order Dispatch Visual Tracking Card */}
+          {(() => {
+            const latestOrder = orders[0];
+            const fmtTime = (d) =>
+              d
+                ? new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+                : 'Pending';
 
-            {/* 4-Step Dispatch Visual Timeline */}
-            <View style={styles.timelineRow}>
-              <View style={styles.timelineStep}>
-                <View style={[styles.stepCircle, styles.stepCircleDone]}>
-                  <Text style={styles.stepCircleText}>✓</Text>
+            if (!latestOrder) {
+              return (
+                <View style={styles.dispatchCard}>
+                  <Text style={styles.dispatchTitle}>🚚 {t.liveTracking}</Text>
+                  <Text style={[styles.orderMeta, { marginTop: 6, marginBottom: 0 }]}>
+                    Place your first order from the Catalog tab to track live packing and dispatch.
+                  </Text>
                 </View>
-                <Text style={styles.stepLabelDone}>Punched</Text>
-                <Text style={styles.stepTime}>09:15 AM</Text>
-              </View>
+              );
+            }
 
-              <View style={styles.timelineConnectorDone} />
-
-              <View style={styles.timelineStep}>
-                <View style={[styles.stepCircle, styles.stepCircleDone]}>
-                  <Text style={styles.stepCircleText}>✓</Text>
+            if (latestOrder.status === 'CANCELLED') {
+              return (
+                <View style={[styles.dispatchCard, { borderColor: 'rgba(244, 63, 94, 0.45)' }]}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={styles.dispatchTitle}>❌ {latestOrder.orderNumber}</Text>
+                    <Text style={[styles.statusBadgeText, { color: '#fb7185' }]}>
+                      {t.statusLabels.CANCELLED}
+                    </Text>
+                  </View>
+                  <Text style={[styles.orderMeta, { marginTop: 6, marginBottom: 0 }]}>
+                    This order was cancelled. Tap any order below to re-order items.
+                  </Text>
                 </View>
-                <Text style={styles.stepLabelDone}>Packed</Text>
-                <Text style={styles.stepTime}>09:30 AM</Text>
-              </View>
+              );
+            }
 
-              <View style={styles.timelineConnectorActive} />
+            const stageMap = { PENDING: 1, PACKED: 2, DISPATCHED: 3, DELIVERED: 4 };
+            const stage = stageMap[latestOrder.status] || 1;
 
-              <View style={styles.timelineStep}>
-                <View style={[styles.stepCircle, styles.stepCircleActive]}>
-                  <Text style={styles.stepCircleText}>🚚</Text>
+            return (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setSelectedOrder(latestOrder)}
+                style={styles.dispatchCard}
+              >
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <Text style={styles.dispatchTitle}>🚚 {t.liveTracking}</Text>
+                  <Text style={styles.dispatchOrderNum}>{latestOrder.orderNumber}</Text>
                 </View>
-                <Text style={styles.stepLabelActive}>On Route</Text>
-                <Text style={styles.stepTime}>Driver: Amit</Text>
-              </View>
 
-              <View style={styles.timelineConnectorPending} />
+                <View style={styles.timelineRow}>
+                  <View style={styles.timelineStep}>
+                    <View style={[styles.stepCircle, styles.stepCircleDone]}>
+                      <Text style={styles.stepCircleText}>✓</Text>
+                    </View>
+                    <Text style={styles.stepLabelDone}>Punched</Text>
+                    <Text style={styles.stepTime}>{fmtTime(latestOrder.createdAt)}</Text>
+                  </View>
 
-              <View style={styles.timelineStep}>
-                <View style={[styles.stepCircle, styles.stepCirclePending]}>
-                  <Text style={styles.stepCircleText}>○</Text>
+                  <View style={stage >= 2 ? styles.timelineConnectorDone : styles.timelineConnectorPending} />
+
+                  <View style={styles.timelineStep}>
+                    <View style={[styles.stepCircle, stage >= 2 ? styles.stepCircleDone : styles.stepCirclePending]}>
+                      <Text style={styles.stepCircleText}>{stage >= 2 ? '✓' : '○'}</Text>
+                    </View>
+                    <Text style={stage >= 2 ? styles.stepLabelDone : styles.stepLabelPending}>Packed</Text>
+                    <Text style={styles.stepTime}>{stage >= 2 ? 'Ready' : 'In Queue'}</Text>
+                  </View>
+
+                  <View style={stage >= 3 ? styles.timelineConnectorActive : styles.timelineConnectorPending} />
+
+                  <View style={styles.timelineStep}>
+                    <View style={[styles.stepCircle, stage >= 4 ? styles.stepCircleDone : stage === 3 ? styles.stepCircleActive : styles.stepCirclePending]}>
+                      <Text style={styles.stepCircleText}>{stage >= 4 ? '✓' : stage === 3 ? '🚚' : '○'}</Text>
+                    </View>
+                    <Text style={stage >= 3 ? styles.stepLabelActive : styles.stepLabelPending}>On Route</Text>
+                    <Text style={styles.stepTime} numberOfLines={1}>
+                      {latestOrder.dispatchedAt ? fmtTime(latestOrder.dispatchedAt) : 'Awaiting'}
+                    </Text>
+                  </View>
+
+                  <View style={stage >= 4 ? styles.timelineConnectorDone : styles.timelineConnectorPending} />
+
+                  <View style={styles.timelineStep}>
+                    <View style={[styles.stepCircle, stage >= 4 ? styles.stepCircleDone : styles.stepCirclePending]}>
+                      <Text style={styles.stepCircleText}>{stage >= 4 ? '✓' : '○'}</Text>
+                    </View>
+                    <Text style={stage >= 4 ? styles.stepLabelDone : styles.stepLabelPending}>Delivered</Text>
+                    <Text style={styles.stepTime}>
+                      {latestOrder.deliveredAt ? fmtTime(latestOrder.deliveredAt) : '—'}
+                    </Text>
+                  </View>
                 </View>
-                <Text style={styles.stepLabelPending}>Delivered</Text>
-                <Text style={styles.stepTime}>Est: 11:30</Text>
-              </View>
-            </View>
-          </View>
 
-          <Text style={styles.sectionHeader}>Wholesale Orders History ({orders.length}):</Text>
+                {latestOrder.dispatchNotes ? (
+                  <Text style={[styles.orderMeta, { marginTop: 10, marginBottom: 0, color: '#38bdf8' }]} numberOfLines={1}>
+                    📝 {latestOrder.dispatchNotes}
+                  </Text>
+                ) : null}
+              </TouchableOpacity>
+            );
+          })()}
+
+          <Text style={styles.sectionHeader}>{t.ordersHistory} ({orders.length}):</Text>
 
           {orders.length === 0 ? (
             <Text style={styles.emptyText}>No wholesale orders found.</Text>
           ) : (
             orders.map((o) => (
-              <View key={o._id} style={styles.orderCard}>
+              <TouchableOpacity
+                key={o._id}
+                style={styles.orderCard}
+                activeOpacity={0.8}
+                onPress={() => setSelectedOrder(o)}
+              >
                 <View style={styles.orderHeader}>
                   <Text style={styles.orderNum}>{o.orderNumber}</Text>
                   <View style={styles.statusBadge}>
-                    <Text style={styles.statusBadgeText}>{o.status}</Text>
+                    <Text style={styles.statusBadgeText}>
+                      {t.statusLabels[o.status] || o.status}
+                    </Text>
                   </View>
                 </View>
                 <Text style={styles.orderMeta}>
@@ -802,11 +1060,11 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                 </Text>
                 <View style={styles.orderFooter}>
                   <Text style={styles.orderItems}>
-                    {o.items?.length || 0} Products ({o.items?.reduce((s, i) => s + (i.boxCount || 1), 0)} Boxes)
+                    {o.items?.length || 0} Products ({o.items?.reduce((s, i) => s + (i.boxCount || 1), 0)} Boxes) • {t.viewItems} →
                   </Text>
                   <Text style={styles.orderAmount}>₹{o.totalAmount?.toLocaleString()}</Text>
                 </View>
-              </View>
+              </TouchableOpacity>
             ))
           )}
         </ScrollView>
@@ -831,7 +1089,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
           {/* Credit Limit & Health Gauge Card */}
           <View style={styles.creditCard}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <Text style={styles.creditTitle}>💳 Credit Limit Health Gauge</Text>
+              <Text style={styles.creditTitle}>💳 {t.creditHealth}</Text>
               <Text style={styles.creditLimitTotal}>Limit: ₹{creditLimit.toLocaleString()}</Text>
             </View>
             
@@ -848,30 +1106,66 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
           {/* Outstanding Balances Card (Dual Balance Matrix) */}
           <View style={styles.duesCard}>
             <View style={styles.duesHeaderRow}>
-              <Text style={styles.duesHeaderTitle}>Account Statement & Outstanding Balance</Text>
+              <Text style={styles.duesHeaderTitle}>{t.accountStatement}</Text>
               <View style={styles.ledgerBadge}>
                 <Text style={styles.ledgerBadgeText}>DUAL LEDGER</Text>
               </View>
             </View>
             <View style={styles.matrixBox}>
               <View style={styles.matrixCol}>
-                <Text style={styles.matrixLabel}>GST Tax Due</Text>
+                <Text style={styles.matrixLabel}>{t.gstDue}</Text>
                 <Text style={styles.matrixGst}>₹{shop?.gstBalance?.toLocaleString() || 0}</Text>
               </View>
               <View style={styles.matrixDivider} />
               <View style={styles.matrixCol}>
-                <Text style={styles.matrixLabel}>Rough / Cash Due</Text>
+                <Text style={styles.matrixLabel}>{t.roughDue}</Text>
                 <Text style={styles.matrixRough}>₹{shop?.nonGstBalance?.toLocaleString() || 0}</Text>
               </View>
               <View style={styles.matrixDivider} />
               <View style={styles.matrixCol}>
-                <Text style={styles.matrixLabel}>Total Outstanding</Text>
+                <Text style={styles.matrixLabel}>{t.totalOutstanding}</Text>
                 <Text style={styles.matrixTotal}>₹{totalDue.toLocaleString()}</Text>
               </View>
             </View>
+
+            {/* Quick Payment & WhatsApp Actions */}
+            <View style={styles.ledgerActionRow}>
+              <TouchableOpacity
+                style={styles.ledgerPayBtn}
+                onPress={() => setIsPaymentModalOpen(true)}
+              >
+                <Text style={styles.ledgerActionText}>💳 {t.payViaUpi}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.ledgerShareBtn}
+                onPress={() => {
+                  const msg =
+                    `*${shop?.shopName || 'Shop'} — Account Statement*\n` +
+                    `GST Due: ₹${(shop?.gstBalance || 0).toLocaleString()}\n` +
+                    `Rough Due: ₹${(shop?.nonGstBalance || 0).toLocaleString()}\n` +
+                    `*Total Outstanding: ₹${totalDue.toLocaleString()}*`;
+                  openWhatsAppMessage(shop?.assignedSalesmen?.[0]?.phone || '', msg);
+                }}
+              >
+                <Text style={styles.ledgerActionText}>📤 {t.shareStatement}</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
-          <Text style={styles.sectionHeader}>Payment Receipts & Settlements ({payments.length}):</Text>
+          {/* Assigned Salesman / Support Desk */}
+          {shop?.assignedSalesmen?.length > 0 && (
+            <TouchableOpacity style={styles.supportBanner} onPress={() => setIsProfileOpen(true)}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.supportBannerTitle}>📞 {t.supportDesk}</Text>
+                <Text style={styles.supportBannerSub}>
+                  {shop.assignedSalesmen.map((s) => `${s.name} (${s.phone})`).join(' • ')}
+                </Text>
+              </View>
+              <Text style={styles.notifViewProd}>Open →</Text>
+            </TouchableOpacity>
+          )}
+
+          <Text style={styles.sectionHeader}>{t.paymentReceipts} ({payments.length}):</Text>
 
           {payments.length === 0 ? (
             <Text style={styles.emptyText}>No payment receipts logged yet.</Text>
@@ -897,7 +1191,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         </ScrollView>
       )}
 
-      {/* Floating 1-Click Restock Bottom Bar (When in CATALOG tab with items in cart) */}
+      {/* Floating Review Cart Bottom Bar (When in CATALOG tab with items in cart) */}
       {activeTab === 'CATALOG' && cartSkuCount > 0 && (
         <View style={styles.floatingCartBar}>
           <View>
@@ -906,15 +1200,10 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
           </View>
 
           <TouchableOpacity
-            style={[styles.cartBarBtn, submittingOrder && styles.cartBarBtnDisabled]}
-            onPress={handleDirectOrder}
-            disabled={submittingOrder}
+            style={styles.cartBarBtn}
+            onPress={() => setIsCartModalOpen(true)}
           >
-            {submittingOrder ? (
-              <ActivityIndicator color="#ffffff" size="small" />
-            ) : (
-              <Text style={styles.cartBarBtnText}>1-Click Restock &rarr;</Text>
-            )}
+            <Text style={styles.cartBarBtnText}>{t.reviewCart} &rarr;</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -929,7 +1218,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         >
           <Text style={[styles.navIcon, activeTab === 'CATALOG' && styles.navIconActive]}>🛍️</Text>
           <Text style={[styles.navLabel, activeTab === 'CATALOG' && styles.navLabelActive]}>
-            Catalog
+            {t.tabCatalog}
           </Text>
         </TouchableOpacity>
 
@@ -939,7 +1228,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         >
           <Text style={[styles.navIcon, activeTab === 'ORDERS' && styles.navIconActive]}>🚚</Text>
           <Text style={[styles.navLabel, activeTab === 'ORDERS' && styles.navLabelActive]}>
-            Tracking & Orders
+            {t.tabOrders}
           </Text>
         </TouchableOpacity>
 
@@ -949,7 +1238,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         >
           <Text style={[styles.navIcon, activeTab === 'LEDGER' && styles.navIconActive]}>📑</Text>
           <Text style={[styles.navLabel, activeTab === 'LEDGER' && styles.navLabelActive]}>
-            Ledger & Dues
+            {t.tabLedger}
           </Text>
         </TouchableOpacity>
       </View>
@@ -958,6 +1247,71 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         visible={!!zoomPhoto}
         photo={zoomPhoto}
         onClose={() => setZoomPhoto(null)}
+      />
+
+      <CartCheckoutModal
+        visible={isCartModalOpen}
+        cartItems={Object.values(cart)}
+        billType={checkoutBillType}
+        onChangeBillType={setCheckoutBillType}
+        dispatchNotes={checkoutNotes}
+        onChangeNotes={setCheckoutNotes}
+        onUpdateQty={handleCartItemQty}
+        onClearCart={() => {
+          setCart({});
+          setIsCartModalOpen(false);
+        }}
+        onSubmitOrder={handleDirectOrder}
+        submitting={submittingOrder}
+        totalDue={totalDue}
+        creditLimit={creditLimit}
+        t={t}
+        onClose={() => setIsCartModalOpen(false)}
+      />
+
+      <ProductDetailModal
+        visible={!!detailProduct}
+        product={detailProduct}
+        selectedVarIdx={detailProduct ? selectedVariants[detailProduct._id] : 0}
+        onSelectVariant={handleSelectVariant}
+        qtyInCart={(() => {
+          if (!detailProduct) return 0;
+          const hasVars = Boolean(detailProduct.hasVariants && detailProduct.variants?.length > 0);
+          const v = hasVars
+            ? detailProduct.variants[selectedVariants[detailProduct._id] ?? 0] || detailProduct.variants[0]
+            : null;
+          const k = v ? `${detailProduct._id}___${v.size}` : detailProduct._id;
+          return cart[k]?.quantity || 0;
+        })()}
+        onUpdateCart={handleUpdateCart}
+        onZoomPhoto={setZoomPhoto}
+        onClose={() => setDetailProduct(null)}
+      />
+
+      <OrderDetailModal
+        visible={!!selectedOrder}
+        order={selectedOrder}
+        shopName={shop?.shopName}
+        t={t}
+        onReorder={handleReorder}
+        onClose={() => setSelectedOrder(null)}
+      />
+
+      <ProfileSettingsModal
+        visible={isProfileOpen}
+        user={user}
+        shop={shop}
+        lang={lang}
+        onChangeLang={handleChangeLang}
+        t={t}
+        onClose={() => setIsProfileOpen(false)}
+      />
+
+      <PaymentNotifyModal
+        visible={isPaymentModalOpen}
+        shop={shop}
+        totalDue={totalDue}
+        onClose={() => setIsPaymentModalOpen(false)}
       />
 
       {/* Notifications Inbox Modal */}
@@ -1931,5 +2285,115 @@ const styles = StyleSheet.create({
     height: 8,
     borderRadius: 4,
     backgroundColor: '#38bdf8',
+  },
+  categoryChipNewActive: {
+    backgroundColor: '#059669',
+    borderColor: '#34d399',
+  },
+  brandChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    backgroundColor: '#090d16',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    marginRight: 6,
+  },
+  brandChipActive: {
+    backgroundColor: '#0284c7',
+    borderColor: '#38bdf8',
+  },
+  brandChipText: {
+    fontSize: 10,
+    color: '#94a3b8',
+    fontWeight: '600',
+  },
+  brandChipTextActive: {
+    color: '#ffffff',
+    fontWeight: 'bold',
+  },
+  frequentStripTitle: {
+    color: '#fbbf24',
+    fontSize: 11,
+    fontWeight: 'bold',
+    marginBottom: 6,
+  },
+  frequentCard: {
+    width: 155,
+    backgroundColor: '#0f172a',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 9,
+    marginRight: 8,
+    justifyContent: 'space-between',
+  },
+  frequentName: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: 'bold',
+  },
+  frequentMeta: {
+    color: '#94a3b8',
+    fontSize: 10,
+    marginTop: 2,
+  },
+  frequentAddBtn: {
+    marginTop: 7,
+    backgroundColor: 'rgba(2, 132, 199, 0.25)',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.45)',
+    borderRadius: 8,
+    paddingVertical: 5,
+    alignItems: 'center',
+  },
+  frequentAddText: {
+    color: '#38bdf8',
+    fontSize: 10,
+    fontWeight: 'bold',
+  },
+  ledgerActionRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
+  ledgerPayBtn: {
+    flex: 1,
+    backgroundColor: '#0284c7',
+    borderRadius: 10,
+    paddingVertical: 9,
+    alignItems: 'center',
+  },
+  ledgerShareBtn: {
+    flex: 1,
+    backgroundColor: '#059669',
+    borderRadius: 10,
+    paddingVertical: 9,
+    alignItems: 'center',
+  },
+  ledgerActionText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: 'bold',
+  },
+  supportBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0f172a',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 12,
+    marginBottom: 14,
+  },
+  supportBannerTitle: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  supportBannerSub: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginTop: 2,
   },
 });
