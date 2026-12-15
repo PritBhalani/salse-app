@@ -19,11 +19,6 @@ export const LoginScreen = ({ onLoginSuccess }) => {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [selectedRole, setSelectedRole] = useState('SALESMAN');
-
-  const handleSelectRole = (role) => {
-    setSelectedRole(role);
-  };
 
   const handleLogin = async () => {
     if (!phone || !password) {
@@ -60,7 +55,13 @@ export const LoginScreen = ({ onLoginSuccess }) => {
     } catch (err) {
       // Offline fallback check: If phone matches cached user on device
       const session = await getUserSession();
-      if (session.user && session.user.phone === phone) {
+      const inputDigits = phone.trim().replace(/[^0-9]/g, '');
+      const cachedDigits = (session.user?.phone || '').replace(/[^0-9]/g, '');
+      const samePhone =
+        session.user &&
+        (session.user.phone === phone.trim() ||
+          (inputDigits.length >= 10 && cachedDigits.endsWith(inputDigits.slice(-10))));
+      if (samePhone) {
         if (session.token) setAuthToken(session.token);
         Alert.alert(
           'Offline Mode Login ⚡',
@@ -99,27 +100,6 @@ export const LoginScreen = ({ onLoginSuccess }) => {
         <Text style={styles.title}>SHIVAM MARKETING</Text>
         <Text style={styles.subtitle}>Bath Accessories Wholesale & Field Sales</Text>
 
-        {/* Role Mode Tabs */}
-        <View style={styles.tabContainer}>
-          <TouchableOpacity
-            style={[styles.tabButton, selectedRole === 'SALESMAN' && styles.tabButtonActive]}
-            onPress={() => handleSelectRole('SALESMAN')}
-          >
-            <Text style={[styles.tabText, selectedRole === 'SALESMAN' && styles.tabTextActive]}>
-              Salesman
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.tabButton, selectedRole === 'SHOP_OWNER' && styles.tabButtonActive]}
-            onPress={() => handleSelectRole('SHOP_OWNER')}
-          >
-            <Text style={[styles.tabText, selectedRole === 'SHOP_OWNER' && styles.tabTextActive]}>
-              Shop Owner
-            </Text>
-          </TouchableOpacity>
-        </View>
-
         {/* Form Inputs */}
         <View style={styles.inputGroup}>
           <Text style={styles.label}>Registered Phone Number</Text>
@@ -154,20 +134,14 @@ export const LoginScreen = ({ onLoginSuccess }) => {
             <ActivityIndicator color="#ffffff" size="small" />
           ) : (
             <Text style={styles.loginButtonText}>
-              Sign In as {selectedRole === 'SALESMAN' ? 'Salesman' : 'Shop Owner'} &rarr;
+              Sign In &rarr;
             </Text>
           )}
         </TouchableOpacity>
 
-        {selectedRole === 'SHOP_OWNER' ? (
-          <Text style={styles.helperNote}>
-            * Shop owners receive their User ID & Password directly from their visiting salesman during onboard registration.
-          </Text>
-        ) : (
-          <Text style={styles.helperNote}>
-            * Salesman credentials are created and managed by the Admin from the CRM portal.
-          </Text>
-        )}
+        <Text style={styles.helperNote}>
+          * Sign in with your registered Salesman or Shop Owner phone number and password — your account type is detected automatically.
+        </Text>
       </View>
     </ScrollView>
   </KeyboardAvoidingView>
@@ -227,35 +201,7 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 12,
     color: '#38bdf8',
-    marginBottom: 20,
-  },
-  tabContainer: {
-    flexDirection: 'row',
-    backgroundColor: '#1e293b',
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 20,
-    width: '100%',
-    borderWidth: 1,
-    borderColor: '#334155',
-  },
-  tabButton: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderRadius: 8,
-  },
-  tabButtonActive: {
-    backgroundColor: '#0284c7',
-  },
-  tabText: {
-    fontSize: 12,
-    color: '#94a3b8',
-    fontWeight: '600',
-  },
-  tabTextActive: {
-    color: '#ffffff',
-    fontWeight: 'bold',
+    marginBottom: 22,
   },
   inputGroup: {
     width: '100%',
