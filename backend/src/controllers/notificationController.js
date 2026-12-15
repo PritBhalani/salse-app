@@ -100,15 +100,16 @@ export const getNotifications = async (req, res) => {
       targetRole: { $in: ['SHOP_OWNER', 'ALL'] },
     }).sort({ createdAt: -1 });
 
-    if (typeof query.limit === 'function') {
-      query = query.limit(limit);
-    }
     if (typeof query.populate === 'function') {
       query = query.populate('sentBy', 'name role').populate('productId', 'name brand basePrice imageUrl');
     }
 
     const items = await query;
-    const limited = Array.isArray(items) ? items.slice(0, limit) : [];
+    const visible = (Array.isArray(items) ? items : []).filter((n) => {
+      const dismissed = Array.isArray(n.dismissedBy) ? n.dismissedBy.map((id) => id.toString()) : [];
+      return !dismissed.includes(userId);
+    });
+    const limited = visible.slice(0, limit);
 
     const notifications = limited.map((n) => {
       const obj = n.toObject ? n.toObject() : { ...n };
@@ -132,6 +133,19 @@ export const getNotifications = async (req, res) => {
   }
 };
 
+const addUserToNotificationFields = async (item, userId, fields) => {
+  const uid = userId.toString();
+  let changed = false;
+  for (const field of fields) {
+    const list = Array.isArray(item[field]) ? item[field] : [];
+    if (!list.some((id) => id.toString() === uid)) {
+      item[field] = [...list, userId];
+      changed = true;
+    }
+  }
+  if (changed) await item.save();
+};
+
 // @desc    Mark a single notification as read for current user
 // @route   PATCH /api/notifications/:id/read
 export const markNotificationRead = async (req, res) => {
@@ -141,12 +155,7 @@ export const markNotificationRead = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Notification not found' });
     }
 
-    const userId = req.user._id.toString();
-    const readList = Array.isArray(notification.readBy) ? notification.readBy : [];
-    if (!readList.some((id) => id.toString() === userId)) {
-      notification.readBy = [...readList, req.user._id];
-      await notification.save();
-    }
+    await addUserToNotificationFields(notification, req.user._id, ['readBy']);
 
     res.json({ success: true, message: 'Notification marked as read' });
   } catch (error) {
@@ -154,22 +163,56 @@ export const markNotificationRead = async (req, res) => {
   }
 };
 
-// @desc    Mark all notifications as read for current user
+// @desc    Mark all notifications as read (and optionally clear/dismiss from user's inbox)
 // @route   PATCH /api/notifications/read-all
 export const markAllNotificationsRead = async (req, res) => {
+  try {
+    const userId = req.user._id;
+    const shouldClear = req.query.clear === 'true' || req.body?.clear === true;
+    const fields = shouldClear ? ['readBy', 'dismissedBy'] : ['readBy'];
+    const all = await Notification.find({ targetRole: { $in: ['SHOP_OWNER', 'ALL'] } });
+
+    for (const item of all) {
+      await addUserToNotificationFields(item, userId, fields);
+    }
+
+    res.json({
+      success: true,
+      message: shouldClear ? 'All notifications cleared' : 'All notifications marked as read',
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Dismiss/remove a single notification for current user
+// @route   DELETE /api/notifications/:id
+export const dismissNotification = async (req, res) => {
+  try {
+    const notification = await Notification.findById(req.params.id);
+    if (!notification) {
+      return res.status(404).json({ success: false, message: 'Notification not found' });
+    }
+
+    await addUserToNotificationFields(notification, req.user._id, ['readBy', 'dismissedBy']);
+    res.json({ success: true, message: 'Notification removed' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Clear/dismiss all notifications for current user
+// @route   DELETE /api/notifications/clear-all
+export const clearAllNotifications = async (req, res) => {
   try {
     const userId = req.user._id;
     const all = await Notification.find({ targetRole: { $in: ['SHOP_OWNER', 'ALL'] } });
 
     for (const item of all) {
-      const readList = Array.isArray(item.readBy) ? item.readBy : [];
-      if (!readList.some((id) => id.toString() === userId.toString())) {
-        item.readBy = [...readList, userId];
-        await item.save();
-      }
+      await addUserToNotificationFields(item, userId, ['readBy', 'dismissedBy']);
     }
 
-    res.json({ success: true, message: 'All notifications marked as read' });
+    res.json({ success: true, message: 'All notifications cleared' });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

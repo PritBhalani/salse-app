@@ -31,6 +31,7 @@ const notificationSchema = new mongoose.Schema(
     pushAttemptedCount: { type: Number, default: 0 },
     pushDeliveredCount: { type: Number, default: 0 },
     readBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    dismissedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   },
   { timestamps: true }
 );

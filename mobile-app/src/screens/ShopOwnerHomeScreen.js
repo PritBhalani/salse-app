@@ -446,11 +446,25 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
 
   const handleMarkAllRead = async () => {
     try {
-      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setNotifications([]);
       setUnreadCount(0);
-      await mobileAPI.patch('/notifications/read-all');
+      await mobileAPI.patch('/notifications/read-all?clear=true');
     } catch (err) {
       console.warn('Mark all read error:', err.message);
+      fetchNotifications();
+    }
+  };
+
+  const handleDismissNotification = async (notif) => {
+    try {
+      setNotifications((prev) => prev.filter((n) => n._id !== notif._id));
+      if (!notif.isRead) {
+        setUnreadCount((c) => Math.max(0, c - 1));
+      }
+      await mobileAPI.delete(`/notifications/${notif._id}`);
+    } catch (err) {
+      console.warn('Dismiss notification error:', err.message);
+      fetchNotifications();
     }
   };
 
@@ -1537,9 +1551,11 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                {unreadCount > 0 && (
+                {notifications.length > 0 && (
                   <TouchableOpacity style={styles.markAllBtn} onPress={handleMarkAllRead}>
-                    <Text style={styles.markAllText}>Mark all read</Text>
+                    <Text style={styles.markAllText}>
+                      {unreadCount > 0 ? 'Mark read & clear' : 'Clear all'}
+                    </Text>
                   </TouchableOpacity>
                 )}
                 <TouchableOpacity
@@ -1576,10 +1592,18 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                     )}
                     <View style={{ flex: 1 }}>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Text style={styles.notifItemTitle} numberOfLines={1}>
+                        <Text style={[styles.notifItemTitle, { flex: 1, paddingRight: 8 }]} numberOfLines={1}>
                           {n.title}
                         </Text>
-                        {!n.isRead && <View style={styles.unreadDot} />}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                          {!n.isRead && <View style={styles.unreadDot} />}
+                          <TouchableOpacity
+                            onPress={() => handleDismissNotification(n)}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          >
+                            <Text style={{ color: '#64748b', fontSize: 13, fontWeight: 'bold' }}>✕</Text>
+                          </TouchableOpacity>
+                        </View>
                       </View>
                       <Text style={styles.notifItemBody}>{n.body}</Text>
                       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>

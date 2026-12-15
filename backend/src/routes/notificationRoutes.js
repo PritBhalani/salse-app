@@ -6,6 +6,8 @@ import {
   getNotifications,
   markNotificationRead,
   markAllNotificationsRead,
+  dismissNotification,
+  clearAllNotifications,
 } from '../controllers/notificationController.js';
 import { protect, authorize } from '../middleware/auth.js';
 
@@ -17,5 +19,7 @@ router.post('/register-token', protect, registerPushToken);
 router.delete('/register-token', protect, unregisterPushToken);
 router.patch('/read-all', protect, markAllNotificationsRead);
 router.patch('/:id/read', protect, markNotificationRead);
+router.delete('/clear-all', protect, clearAllNotifications);
+router.delete('/:id', protect, dismissNotification);
 
 export default router;
