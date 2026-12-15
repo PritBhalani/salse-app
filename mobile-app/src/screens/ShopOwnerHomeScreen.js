@@ -200,7 +200,6 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
   const [catalog, setCatalog] = useState([]);
   const [catalogSearch, setCatalogSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
-  const [selectedBrand, setSelectedBrand] = useState('ALL');
   const [newArrivalsOnly, setNewArrivalsOnly] = useState(false);
   const [cart, setCart] = useState({});
   const [selectedVariants, setSelectedVariants] = useState({});
@@ -465,11 +464,6 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
     [catalog]
   );
 
-  const brands = useMemo(
-    () => getMergedFilterOptions(catalog, 'brand'),
-    [catalog]
-  );
-
   const catalogById = useMemo(() => {
     const map = {};
     catalog.forEach((p) => {
@@ -688,20 +682,19 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         p.category?.toLowerCase().includes(q) ||
         p.sku?.toLowerCase().includes(q);
       const matchesCat = matchesNormalizedField(p.category, selectedCategory);
-      const matchesBrand = matchesNormalizedField(p.brand, selectedBrand);
       const matchesNew =
         !newArrivalsOnly ||
         (p.createdAt && new Date(p.createdAt).getTime() >= twoWeeksAgo);
-      return matchesSearch && matchesCat && matchesBrand && matchesNew;
+      return matchesSearch && matchesCat && matchesNew;
     });
-    if (newArrivalsOnly && list.length === 0 && !q && selectedCategory === 'ALL' && selectedBrand === 'ALL') {
+    if (newArrivalsOnly && list.length === 0 && !q && selectedCategory === 'ALL') {
       // Fallback: show latest 20 products if none created within 14 days
       return [...catalog]
         .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
         .slice(0, 20);
     }
     return list;
-  }, [catalog, catalogSearch, selectedCategory, selectedBrand, newArrivalsOnly]);
+  }, [catalog, catalogSearch, selectedCategory, newArrivalsOnly]);
 
   const renderCatalogItem = useCallback(
     ({ item }) => {
@@ -887,33 +880,8 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                 ))}
               </ScrollView>
 
-              {/* Brand Filter Pills */}
-              {brands.length > 2 && (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.categoryScroll, { marginTop: 6 }]}>
-                  {brands.map((br) => (
-                    <TouchableOpacity
-                      key={br}
-                      style={[
-                        styles.brandChip,
-                        selectedBrand === br && styles.brandChipActive,
-                      ]}
-                      onPress={() => setSelectedBrand(br)}
-                    >
-                      <Text
-                        style={[
-                          styles.brandChipText,
-                          selectedBrand === br && styles.brandChipTextActive,
-                        ]}
-                      >
-                        {br === 'ALL' ? t.allBrands : br}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              )}
-
               {/* Frequently Ordered Strip */}
-              {frequentProducts.length > 0 && !catalogSearch && selectedCategory === 'ALL' && selectedBrand === 'ALL' && !newArrivalsOnly && (
+              {frequentProducts.length > 0 && !catalogSearch && selectedCategory === 'ALL' && !newArrivalsOnly && (
                 <View style={{ marginTop: 10 }}>
                   <Text style={styles.frequentStripTitle}>⭐ {t.regularItems}</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false}>
