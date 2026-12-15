@@ -20,6 +20,7 @@ import * as Notifications from 'expo-notifications';
 import { BASE_URL, mobileAPI } from '../config/api';
 import { getLocalCatalog, getUserSession, saveLocalCatalog } from '../utils/offlineSync';
 import { getSavedLanguage, LANGUAGES, saveLanguage, SHOP_STRINGS } from '../utils/shopTranslations';
+import { getMergedFilterOptions, matchesNormalizedField } from '../utils/catalogFilter';
 import { ImageZoomModal } from '../components/ImageZoomModal';
 import {
   OrderDetailModal,
@@ -462,13 +463,15 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
   const availableCredit = Math.max(0, creditLimit - totalDue);
   const creditUsagePercent = Math.min(100, Math.round((totalDue / creditLimit) * 100));
 
-  const categories = useMemo(() => {
-    return ['ALL', ...Array.from(new Set(catalog.map((p) => p.category).filter(Boolean)))];
-  }, [catalog]);
+  const categories = useMemo(
+    () => getMergedFilterOptions(catalog, 'category'),
+    [catalog]
+  );
 
-  const brands = useMemo(() => {
-    return ['ALL', ...Array.from(new Set(catalog.map((p) => p.brand).filter(Boolean)))];
-  }, [catalog]);
+  const brands = useMemo(
+    () => getMergedFilterOptions(catalog, 'brand'),
+    [catalog]
+  );
 
   // Frequently ordered items derived from shop's order history
   const frequentProducts = useMemo(() => {
@@ -689,8 +692,8 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         p.brand?.toLowerCase().includes(q) ||
         p.category?.toLowerCase().includes(q) ||
         p.sku?.toLowerCase().includes(q);
-      const matchesCat = selectedCategory === 'ALL' || p.category === selectedCategory;
-      const matchesBrand = selectedBrand === 'ALL' || p.brand === selectedBrand;
+      const matchesCat = matchesNormalizedField(p.category, selectedCategory);
+      const matchesBrand = matchesNormalizedField(p.brand, selectedBrand);
       const matchesNew =
         !newArrivalsOnly ||
         (p.createdAt && new Date(p.createdAt).getTime() >= twoWeeksAgo);

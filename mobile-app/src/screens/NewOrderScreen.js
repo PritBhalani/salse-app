@@ -21,6 +21,7 @@ import {
   saveLocalCatalog,
   getLocalCatalog,
 } from '../utils/offlineSync';
+import { getMergedFilterOptions, matchesNormalizedField } from '../utils/catalogFilter';
 
 // =========================================================================
 // MEMOIZED HIGH-PERFORMANCE 2-COLUMN ORDER PRODUCT CARD
@@ -297,10 +298,11 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
     });
   }, []);
 
-  // Extract categories dynamically
-  const categories = useMemo(() => {
-    return ['ALL', ...Array.from(new Set(products.map((p) => p.category).filter(Boolean)))];
-  }, [products]);
+  // Extract categories dynamically (case-insensitive deduplicated)
+  const categories = useMemo(
+    () => getMergedFilterOptions(products, 'category'),
+    [products]
+  );
 
   // Calculate Cart Totals
   let subtotal = 0;
@@ -419,7 +421,7 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
         p.name?.toLowerCase().includes(q) ||
         p.brand?.toLowerCase().includes(q) ||
         p.category?.toLowerCase().includes(q);
-      const matchesCategory = selectedCategory === 'ALL' || p.category === selectedCategory;
+      const matchesCategory = matchesNormalizedField(p.category, selectedCategory);
       return matchesSearch && matchesCategory;
     });
   }, [products, search, selectedCategory]);

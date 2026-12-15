@@ -10,6 +10,50 @@ const formatImageUrl = (req, url) => {
   return `${protocol}://${host}${url.startsWith('/') ? '' : '/'}${url}`;
 };
 
+const normalizeLabel = (val) => String(val || '').trim().replace(/\s+/g, ' ');
+const escapeRegex = (val) => val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const buildInsensitiveExactRegex = (val) => {
+  const cleaned = normalizeLabel(val);
+  if (!cleaned) return null;
+  const pattern = cleaned.split(' ').map(escapeRegex).join('\\s+');
+  return new RegExp(`^${pattern}$`, 'i');
+};
+
+/**
+ * Reuses the canonical casing of an existing active brand/category so inputs
+ * like "n star" or "N star" automatically match "N STAR".
+ */
+const resolveCanonicalLabel = async (field, rawValue, excludeId = null) => {
+  const cleaned = normalizeLabel(rawValue);
+  if (!cleaned) return '';
+  const regex = buildInsensitiveExactRegex(cleaned);
+  if (!regex) return '';
+
+  const filter = { [field]: regex, isActive: { $ne: false } };
+  if (excludeId) filter._id = { $ne: excludeId };
+
+  const matches = await Product.find(filter);
+  if (!matches || matches.length === 0) return cleaned;
+
+  const counts = new Map();
+  for (const doc of matches) {
+    const label = normalizeLabel(doc[field]);
+    if (!label) continue;
+    counts.set(label, (counts.get(label) || 0) + 1);
+  }
+
+  let best = cleaned;
+  let bestCount = -1;
+  for (const [label, count] of counts.entries()) {
+    if (count > bestCount) {
+      best = label;
+      bestCount = count;
+    }
+  }
+  return best;
+};
+
 const formatProductDoc = (req, p) => {
   if (!p) return p;
   const doc = p.toObject ? p.toObject() : { ...p };
@@ -33,10 +77,12 @@ export const getProducts = async (req, res) => {
     }
 
     if (category && category !== 'ALL') {
-      filter.category = category;
+      const catRegex = buildInsensitiveExactRegex(category);
+      if (catRegex) filter.category = catRegex;
     }
-    if (brand) {
-      filter.brand = brand;
+    if (brand && brand !== 'ALL') {
+      const brandRegex = buildInsensitiveExactRegex(brand);
+      if (brandRegex) filter.brand = brandRegex;
     }
     if (inStockOnly === 'true') {
       filter.isOutOfStock = false;
@@ -143,11 +189,14 @@ export const createProduct = async (req, res) => {
       finalStockQty = parsedVariants.reduce((sum, v) => sum + (parseInt(v.stockQuantity, 10) || 0), 0);
     }
 
+    const resolvedCategory = await resolveCanonicalLabel('category', category);
+    const resolvedBrand = await resolveCanonicalLabel('brand', brand);
+
     const product = await Product.create({
       name: trimmedName,
       sku: sku || `SKU-${Date.now().toString().slice(-6)}`,
-      category,
-      brand,
+      category: resolvedCategory,
+      brand: resolvedBrand,
       uom: uom || 'Pcs',
       boxQuantity: finalBoxQty,
       basePrice: finalBasePrice,
@@ -218,6 +267,13 @@ export const updateProduct = async (req, res) => {
       }
 
       updateData.name = trimmedName;
+    }
+
+    if (updateData.category !== undefined) {
+      updateData.category = await resolveCanonicalLabel('category', updateData.category, req.params.id);
+    }
+    if (updateData.brand !== undefined) {
+      updateData.brand = await resolveCanonicalLabel('brand', updateData.brand, req.params.id);
     }
 
     if (updateData.hasVariants && Array.isArray(updateData.variants) && updateData.variants.length > 0) {

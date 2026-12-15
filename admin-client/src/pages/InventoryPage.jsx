@@ -629,13 +629,42 @@ export const InventoryPage = () => {
     setIsAddModalOpen(true);
   };
 
+  const normalizeLabelKey = (val) => String(val || '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+  // Deduplicated canonical brand list for autocomplete suggestions
+  const existingBrands = (() => {
+    const groups = new Map();
+    products.forEach((p) => {
+      const raw = String(p.brand || '').trim().replace(/\s+/g, ' ');
+      if (!raw) return;
+      const key = raw.toLowerCase();
+      if (!groups.has(key)) groups.set(key, new Map());
+      groups.get(key).set(raw, (groups.get(key).get(raw) || 0) + 1);
+    });
+    const list = [];
+    for (const variants of groups.values()) {
+      let best = '';
+      let max = -1;
+      for (const [label, count] of variants.entries()) {
+        if (count > max) {
+          best = label;
+          max = count;
+        }
+      }
+      if (best) list.push(best);
+    }
+    return list.sort((a, b) => a.localeCompare(b));
+  })();
+
   const filteredProducts = products.filter((p) => {
     const matchesSearch =
       p.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.brand?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.sku?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.category?.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCat = selectedCategory === 'ALL' || p.category === selectedCategory;
+    const matchesCat =
+      selectedCategory === 'ALL' ||
+      normalizeLabelKey(p.category) === normalizeLabelKey(selectedCategory);
     return matchesSearch && matchesCat;
   });
 
@@ -733,7 +762,8 @@ export const InventoryPage = () => {
 
           {/* Dynamic Categories */}
           {categoriesList.map((cat) => {
-            const count = cat.productCount ?? products.filter((p) => p.category === cat.name).length;
+            const count =
+              products.filter((p) => normalizeLabelKey(p.category) === normalizeLabelKey(cat.name)).length;
             return (
               <button
                 key={cat._id || cat.name}
@@ -1323,11 +1353,17 @@ export const InventoryPage = () => {
                   <input
                     type="text"
                     required
+                    list="existing-brands-list"
                     placeholder="e.g. Astral, Jaquar, Cera"
                     value={formData.brand}
                     onChange={(e) => setFormData({ ...formData, brand: e.target.value })}
                     className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl p-2.5 focus:outline-none"
                   />
+                  <datalist id="existing-brands-list">
+                    {existingBrands.map((b) => (
+                      <option key={b} value={b} />
+                    ))}
+                  </datalist>
                 </div>
               </div>
 

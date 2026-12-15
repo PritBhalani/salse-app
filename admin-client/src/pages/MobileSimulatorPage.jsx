@@ -451,7 +451,8 @@ export const MobileSimulatorPage = () => {
       (p.sku && p.sku.toLowerCase().includes(catalogSearch.toLowerCase()));
     if (!matchesSearch) return false;
     if (selectedCategory === 'ALL') return true;
-    return p.category === selectedCategory;
+    const norm = (v) => String(v || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    return norm(p.category) === norm(selectedCategory);
   });
 
   return (
