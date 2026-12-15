@@ -37,8 +37,6 @@ export const openWhatsAppMessage = (phone, message) => {
 export const CartCheckoutModal = ({
   visible,
   cartItems,
-  billType,
-  onChangeBillType,
   dispatchNotes,
   onChangeNotes,
   onUpdateQty,
@@ -51,13 +49,10 @@ export const CartCheckoutModal = ({
   onClose,
 }) => {
   const subtotal = cartItems.reduce((s, it) => s + (it.price || 0) * (it.quantity || 0), 0);
-  const gstEstimate =
-    billType === 'GST'
-      ? cartItems.reduce(
-          (s, it) => s + Math.round(((it.price || 0) * (it.quantity || 0) * (it.gstPercentage ?? 18)) / 100),
-          0
-        )
-      : 0;
+  const gstEstimate = cartItems.reduce(
+    (s, it) => s + Math.round(((it.price || 0) * (it.quantity || 0) * (it.gstPercentage ?? 18)) / 100),
+    0
+  );
   const grandTotal = subtotal + gstEstimate;
   const exceedsCredit = creditLimit > 0 && totalDue + grandTotal > creditLimit;
 
@@ -121,25 +116,11 @@ export const CartCheckoutModal = ({
             })}
           </ScrollView>
 
-          {/* Bill Type Selector */}
-          <Text style={styles.fieldLabel}>{t.billType}</Text>
-          <View style={styles.segmentRow}>
-            <TouchableOpacity
-              style={[styles.segmentBtn, billType === 'GST' && styles.segmentBtnGst]}
-              onPress={() => onChangeBillType('GST')}
-            >
-              <Text style={[styles.segmentText, billType === 'GST' && styles.segmentTextActive]}>
-                📄 {t.gstBill}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.segmentBtn, billType === 'NON_GST' && styles.segmentBtnRough]}
-              onPress={() => onChangeBillType('NON_GST')}
-            >
-              <Text style={[styles.segmentText, billType === 'NON_GST' && styles.segmentTextActive]}>
-                📝 {t.roughBill}
-              </Text>
-            </TouchableOpacity>
+          {/* GST Billing Badge */}
+          <View style={[styles.segmentBtn, styles.segmentBtnGst, { marginTop: 10 }]}>
+            <Text style={[styles.segmentText, styles.segmentTextActive]}>
+              📄 {t.gstBill}
+            </Text>
           </View>
 
           {/* Delivery Note */}
@@ -164,12 +145,10 @@ export const CartCheckoutModal = ({
               <Text style={styles.totalMuted}>Subtotal</Text>
               <Text style={styles.totalMutedVal}>₹{subtotal.toLocaleString()}</Text>
             </View>
-            {billType === 'GST' && (
-              <View style={styles.totalLine}>
-                <Text style={styles.totalMuted}>Est. GST</Text>
-                <Text style={styles.totalMutedVal}>₹{gstEstimate.toLocaleString()}</Text>
-              </View>
-            )}
+            <View style={styles.totalLine}>
+              <Text style={styles.totalMuted}>Est. GST</Text>
+              <Text style={styles.totalMutedVal}>₹{gstEstimate.toLocaleString()}</Text>
+            </View>
             <View style={[styles.totalLine, { marginTop: 4 }]}>
               <Text style={styles.totalStrong}>Grand Total</Text>
               <Text style={styles.totalStrongVal}>₹{grandTotal.toLocaleString()}</Text>

@@ -14,7 +14,7 @@ import { mobileAPI } from '../config/api';
 
 export const CollectPaymentScreen = ({ shop, onBack, onPaymentSuccess }) => {
   const [collectionChannel, setCollectionChannel] = useState('IN_PERSON_BEAT'); // 'IN_PERSON_BEAT' | 'PHONE_COLLECTION'
-  const [billType, setBillType] = useState('NON_GST'); // 'NON_GST' | 'GST'
+  const [billType, setBillType] = useState('GST'); // 'GST' | 'NON_GST'
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState('CASH'); // 'CASH', 'UPI', 'CHEQUE', 'BANK_TRANSFER'
   const [chequeNumber, setChequeNumber] = useState('');

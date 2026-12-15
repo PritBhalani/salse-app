@@ -91,7 +91,7 @@ export const MobileSimulatorPage = () => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [zoomPhoto]);
-  const [billType, setBillType] = useState('NON_GST');
+  const billType = 'GST';
   const [orderChannel, setOrderChannel] = useState('IN_PERSON_BEAT'); // 'IN_PERSON_BEAT' or 'PHONE_ORDER'
   const [orderNotes, setOrderNotes] = useState('');
 
@@ -1352,32 +1352,10 @@ export const MobileSimulatorPage = () => {
                         </div>
                       </div>
 
-                      {/* Bill Type Selector */}
+                      {/* GST Billing Indicator */}
                       <div className="p-2.5 rounded-2xl bg-slate-900 border border-slate-800">
-                        <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1.5">
-                          Select Billing Mode:
-                        </span>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <button
-                            onClick={() => setBillType('NON_GST')}
-                            className={`py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                              billType === 'NON_GST'
-                                ? 'bg-amber-600 border-amber-500 text-white shadow'
-                                : 'bg-slate-800 border-slate-700 text-slate-400'
-                            }`}
-                          >
-                            Without GST (Rough)
-                          </button>
-                          <button
-                            onClick={() => setBillType('GST')}
-                            className={`py-1.5 rounded-xl text-xs font-bold border transition-all ${
-                              billType === 'GST'
-                                ? 'bg-emerald-600 border-emerald-500 text-white shadow'
-                                : 'bg-slate-800 border-slate-700 text-slate-400'
-                            }`}
-                          >
-                            GST Tax Bill (+18%)
-                          </button>
+                        <div className="py-1.5 rounded-xl text-xs font-bold border bg-emerald-600/20 border-emerald-500 text-emerald-300 text-center">
+                          🏛️ GST Tax Bill (+18%)
                         </div>
                       </div>
 
@@ -1425,7 +1403,7 @@ export const MobileSimulatorPage = () => {
                                     {prod.brand} • Box: {prod.boxQuantity} {prod.uom}
                                   </div>
                                   <div className="text-[11px] font-extrabold text-emerald-400">
-                                    ₹{prod.basePrice} <span className="text-[9px] text-slate-500 font-normal">({billType === 'GST' ? '+18%' : 'Net'})</span>
+                                    ₹{prod.basePrice} <span className="text-[9px] text-slate-500 font-normal">(+GST)</span>
                                   </div>
                                 </div>
                               </div>

@@ -214,7 +214,6 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
 
   // New Shop Owner feature states
   const [lang, setLang] = useState('en');
-  const [checkoutBillType, setCheckoutBillType] = useState('NON_GST');
   const [checkoutNotes, setCheckoutNotes] = useState('');
   const [detailProduct, setDetailProduct] = useState(null);
   const [selectedOrder, setSelectedOrder] = useState(null);
@@ -315,9 +314,6 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         const sRes = await mobileAPI.get(`/shops/${shopId}`);
         if (sRes.data?.success) {
           setShop(sRes.data.shop);
-          if (sRes.data.shop?.gstNumber) {
-            setCheckoutBillType((prev) => prev || 'GST');
-          }
         }
       } catch (err) {
         console.warn('Could not fetch shop profile:', err.message);
@@ -609,11 +605,10 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         return;
       }
       setCart(nextCart);
-      setCheckoutBillType(order.billType || (shop?.gstNumber ? 'GST' : 'NON_GST'));
       setSelectedOrder(null);
       setActiveTab('CART');
     },
-    [catalog, shop]
+    [catalog]
   );
 
   let cartSubtotal = 0;
@@ -623,14 +618,11 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
     cartTotalPcs += item.quantity || 0;
   });
   const cartSkuCount = Object.keys(cart).length;
-  const cartGstEstimate =
-    checkoutBillType === 'GST'
-      ? Object.values(cart).reduce(
-          (s, it) =>
-            s + Math.round(((it.price || 0) * (it.quantity || 0) * (it.gstPercentage ?? 18)) / 100),
-          0
-        )
-      : 0;
+  const cartGstEstimate = Object.values(cart).reduce(
+    (s, it) =>
+      s + Math.round(((it.price || 0) * (it.quantity || 0) * (it.gstPercentage ?? 18)) / 100),
+    0
+  );
   const cartGrandTotal = cartSubtotal + cartGstEstimate;
   const exceedsCredit = creditLimit > 0 && totalDue + cartGrandTotal > creditLimit;
 
@@ -652,7 +644,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
     try {
       const res = await mobileAPI.post('/orders', {
         shopId: shop?._id || user?.shopId,
-        billType: checkoutBillType,
+        billType: 'GST',
         orderChannel: 'DIRECT_REORDER',
         items,
         dispatchNotes: checkoutNotes.trim() || 'Direct Order from Shop Owner Mobile App',
@@ -1040,29 +1032,15 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                 );
               })}
 
-              {/* Bill Type Toggle */}
+              {/* GST Billing Mode & Delivery Note */}
               <View style={styles.checkoutSectionCard}>
-                <Text style={styles.checkoutFieldLabel}>{t.billType || 'Select Bill Type'}</Text>
-                <View style={styles.billToggleRow}>
-                  <TouchableOpacity
-                    style={[styles.billOptionBtn, checkoutBillType === 'GST' && styles.billOptionActive]}
-                    onPress={() => setCheckoutBillType('GST')}
-                  >
-                    <Text style={[styles.billOptionText, checkoutBillType === 'GST' && styles.billOptionTextActive]}>
-                      🧾 {t.gstBill || 'GST Tax Invoice'}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.billOptionBtn, checkoutBillType === 'NON_GST' && styles.billOptionActive]}
-                    onPress={() => setCheckoutBillType('NON_GST')}
-                  >
-                    <Text style={[styles.billOptionText, checkoutBillType === 'NON_GST' && styles.billOptionTextActive]}>
-                      📝 {t.roughBill || 'Non-GST (Estimate)'}
-                    </Text>
-                  </TouchableOpacity>
+                <View style={[styles.billOptionBtn, styles.billOptionActive, { marginBottom: 10 }]}>
+                  <Text style={[styles.billOptionText, styles.billOptionTextActive]}>
+                    🧾 {t.gstBill || 'GST Tax Invoice'}
+                  </Text>
                 </View>
 
-                <Text style={[styles.checkoutFieldLabel, { marginTop: 12 }]}>
+                <Text style={styles.checkoutFieldLabel}>
                   {t.deliveryNote || 'Delivery / Urgency Note (Optional)'}
                 </Text>
                 <TextInput
@@ -1089,12 +1067,10 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                   <Text style={styles.summaryLabel}>Items Subtotal</Text>
                   <Text style={styles.summaryValue}>₹{cartSubtotal.toLocaleString()}</Text>
                 </View>
-                {checkoutBillType === 'GST' && (
-                  <View style={styles.summaryRow}>
-                    <Text style={styles.summaryLabel}>Estimated GST</Text>
-                    <Text style={styles.summaryValue}>₹{Math.round(cartGstEstimate).toLocaleString()}</Text>
-                  </View>
-                )}
+                <View style={styles.summaryRow}>
+                  <Text style={styles.summaryLabel}>Estimated GST</Text>
+                  <Text style={styles.summaryValue}>₹{Math.round(cartGstEstimate).toLocaleString()}</Text>
+                </View>
                 <View style={[styles.summaryRow, styles.summaryGrandRow]}>
                   <Text style={styles.summaryGrandLabel}>Estimated Total</Text>
                   <Text style={styles.summaryGrandValue}>₹{Math.round(cartGrandTotal).toLocaleString()}</Text>

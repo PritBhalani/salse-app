@@ -247,7 +247,7 @@ export const syncOutboxToServer = async (mobileAPI) => {
         try {
           await mobileAPI.post('/orders', {
             shopId: o.shopId,
-            billType: o.billType,
+            billType: 'GST',
             orderChannel: o.orderChannel || o.channel || 'IN_PERSON_BEAT',
             isWithoutVisit: Boolean(o.isWithoutVisit),
             items: o.items,

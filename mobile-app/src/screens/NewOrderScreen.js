@@ -193,7 +193,7 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [billType, setBillType] = useState('NON_GST');
+  const billType = 'GST';
   const [orderChannel, setOrderChannel] = useState('IN_PERSON_BEAT'); // 'IN_PERSON_BEAT' or 'PHONE_ORDER'
   const [cart, setCart] = useState({});
   const [selectedVariants, setSelectedVariants] = useState({});
@@ -313,9 +313,7 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
     const itemSub = (item.price || 0) * (item.quantity || 0);
     subtotal += itemSub;
     totalPcsCount += item.quantity || 0;
-    if (billType === 'GST') {
-      gstTotal += Math.round((itemSub * (item.gstPercentage || 18)) / 100);
-    }
+    gstTotal += Math.round((itemSub * (item.gstPercentage || 18)) / 100);
   });
 
   const totalAmount = subtotal + gstTotal;
@@ -357,7 +355,7 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
             {
               text: 'Share WhatsApp Bill 📲',
               onPress: () => {
-                const msg = `*SHIVAM MARKETING - ORDER CONFIRMATION*\n------------------------------\n🏪 *Shop:* ${shop.shopName}\n📄 *Order No:* ${orderNum}\n📑 *Bill Type:* ${billType === 'GST' ? 'GST Invoice (+18%)' : 'Without GST (Rough Cash)'}\n📦 *Items:* ${totalItemCount} SKU (${totalPcsCount} pcs)\n💰 *Total Amount:* ₹${totalAmount.toLocaleString()}\n🚚 *Status:* PUNCHED TO MORBI WAREHOUSE\n------------------------------\nThank you for your wholesale order!`;
+                const msg = `*SHIVAM MARKETING - ORDER CONFIRMATION*\n------------------------------\n🏪 *Shop:* ${shop.shopName}\n📄 *Order No:* ${orderNum}\n📑 *Bill Type:* GST Tax Invoice (+GST)\n📦 *Items:* ${totalItemCount} SKU (${totalPcsCount} pcs)\n💰 *Total Amount:* ₹${totalAmount.toLocaleString()}\n🚚 *Status:* PUNCHED TO MORBI WAREHOUSE\n------------------------------\nThank you for your wholesale order!`;
                 const cleanPhone = shop.phone?.replace(/[^0-9]/g, '');
                 const recipient = cleanPhone?.length === 10 ? '91' + cleanPhone : cleanPhone;
                 Linking.openURL(`https://wa.me/${recipient}?text=${encodeURIComponent(msg)}`);
@@ -392,7 +390,7 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
             {
               text: 'Share WhatsApp Bill 📲',
               onPress: () => {
-                const msg = `*SHIVAM MARKETING - OFFLINE ORDER CONFIRMATION*\n------------------------------\n🏪 *Shop:* ${shop.shopName}\n📄 *Order No:* ${orderNum} (Offline Queued)\n📑 *Bill Type:* ${billType === 'GST' ? 'GST Invoice (+18%)' : 'Without GST (Rough Cash)'}\n📦 *Items:* ${totalItemCount} SKU (${totalPcsCount} pcs)\n💰 *Total Amount:* ₹${totalAmount.toLocaleString()}\n🚚 *Status:* SAVED LOCALLY (Auto-syncs on network)\n------------------------------\nThank you for your wholesale order!`;
+                const msg = `*SHIVAM MARKETING - OFFLINE ORDER CONFIRMATION*\n------------------------------\n🏪 *Shop:* ${shop.shopName}\n📄 *Order No:* ${orderNum} (Offline Queued)\n📑 *Bill Type:* GST Tax Invoice (+GST)\n📦 *Items:* ${totalItemCount} SKU (${totalPcsCount} pcs)\n💰 *Total Amount:* ₹${totalAmount.toLocaleString()}\n🚚 *Status:* SAVED LOCALLY (Auto-syncs on network)\n------------------------------\nThank you for your wholesale order!`;
                 const cleanPhone = shop.phone?.replace(/[^0-9]/g, '');
                 const recipient = cleanPhone?.length === 10 ? '91' + cleanPhone : cleanPhone;
                 Linking.openURL(`https://wa.me/${recipient}?text=${encodeURIComponent(msg)}`);
@@ -513,27 +511,12 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
               </View>
             </View>
 
-            {/* Bill Type Selector (Simulator Style) */}
+            {/* GST-Only Billing Banner */}
             <View style={styles.billTypeContainer}>
-              <Text style={styles.sectionLabel}>Select Billing Mode:</Text>
-              <View style={styles.pillRow}>
-                <TouchableOpacity
-                  style={[styles.pillBtn, billType === 'NON_GST' && styles.pillBtnActiveNonGst]}
-                  onPress={() => setBillType('NON_GST')}
-                >
-                  <Text style={[styles.pillBtnText, billType === 'NON_GST' && styles.pillBtnTextActive]}>
-                    💵 Rough / Cash (No GST)
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.pillBtn, billType === 'GST' && styles.pillBtnActiveGst]}
-                  onPress={() => setBillType('GST')}
-                >
-                  <Text style={[styles.pillBtnText, billType === 'GST' && styles.pillBtnTextActive]}>
-                    🏛️ GST Tax Bill (+18%)
-                  </Text>
-                </TouchableOpacity>
+              <View style={[styles.pillBtn, styles.pillBtnActiveGst]}>
+                <Text style={[styles.pillBtnText, styles.pillBtnTextActive]}>
+                  🏛️ GST Tax Invoice (All Orders Billed with GST)
+                </Text>
               </View>
             </View>
 
@@ -615,7 +598,7 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
       <View style={styles.footer}>
         <View>
           <Text style={styles.footerLabel}>
-            🛒 {totalItemCount} Items ({totalPcsCount} pcs) • {billType === 'GST' ? 'GST Tax' : 'Rough Cash'}
+            🛒 {totalItemCount} Items ({totalPcsCount} pcs) • GST Tax Bill
           </Text>
           <Text style={styles.footerTotal}>₹{totalAmount.toLocaleString()}</Text>
         </View>

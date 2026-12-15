@@ -15,13 +15,10 @@ const generateOrderNumber = async () => {
 // @route   POST /api/orders
 export const createOrder = async (req, res) => {
   try {
-    const { shopId, billType, items, dispatchNotes, orderChannel, isWithoutVisit } = req.body;
+    const { shopId, items, dispatchNotes, orderChannel, isWithoutVisit } = req.body;
     const salesmanId = req.user._id;
-    const resolvedBillType = billType || 'NON_GST';
-
-    if (!['GST', 'NON_GST'].includes(resolvedBillType)) {
-      return res.status(400).json({ success: false, message: 'Invalid billType (must be GST or NON_GST)' });
-    }
+    // Enforce GST-only billing for all newly placed orders across every app
+    const resolvedBillType = 'GST';
 
     if (!shopId || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ success: false, message: 'Shop and order items are required' });
