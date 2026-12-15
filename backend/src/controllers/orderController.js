@@ -4,6 +4,35 @@ import { Product } from '../models/Product.js';
 import { Payment } from '../models/Payment.js';
 import { getNextSequence } from '../models/Counter.js';
 
+// Helper to format relative upload/image URLs into absolute URLs for mobile clients
+const formatImageUrl = (req, url) => {
+  if (!url || typeof url !== 'string') return '';
+  if (url.startsWith('http://') || url.startsWith('https://')) return url;
+  const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+  const host = req.get('host') || 'salse-app.onrender.com';
+  return `${protocol}://${host}${url.startsWith('/') ? '' : '/'}${url}`;
+};
+
+const formatOrderResponse = (req, order) => {
+  if (!order) return order;
+  const doc = order.toObject ? order.toObject() : { ...order };
+  if (Array.isArray(doc.items)) {
+    doc.items = doc.items.map((item) => {
+      if (item.product && typeof item.product === 'object' && item.product.imageUrl) {
+        return {
+          ...item,
+          product: {
+            ...item.product,
+            imageUrl: formatImageUrl(req, item.product.imageUrl),
+          },
+        };
+      }
+      return item;
+    });
+  }
+  return doc;
+};
+
 // Helper to generate atomic order numbers like ORD-2026-0001
 const generateOrderNumber = async () => {
   const year = new Date().getFullYear();
@@ -154,7 +183,8 @@ export const createOrder = async (req, res) => {
     // Populate for response and socket emission
     const populatedOrder = await Order.findById(order._id)
       .populate('shop', 'shopName ownerName phone city address')
-      .populate('salesman', 'name phone');
+      .populate('salesman', 'name phone')
+      .populate('items.product', 'imageUrl brand uom category');
 
     // Emit real-time notification to Warehouse department room
     const io = req.app.get('io');
@@ -172,7 +202,7 @@ export const createOrder = async (req, res) => {
       });
     }
 
-    res.status(201).json({ success: true, order: populatedOrder });
+    res.status(201).json({ success: true, order: formatOrderResponse(req, populatedOrder) });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -198,6 +228,7 @@ export const getOrders = async (req, res) => {
     let query = Order.find(filter)
       .populate('shop', 'shopName ownerName phone city address')
       .populate('salesman', 'name phone')
+      .populate('items.product', 'imageUrl brand uom category')
       .sort({ createdAt: -1 });
 
     const orders = await query.exec();
@@ -207,7 +238,8 @@ export const getOrders = async (req, res) => {
       ? orders.filter((o) => o.shop && o.shop.city.toLowerCase() === city.toLowerCase())
       : orders;
 
-    res.json({ success: true, count: filteredOrders.length, orders: filteredOrders });
+    const formattedOrders = filteredOrders.map((o) => formatOrderResponse(req, o));
+    res.json({ success: true, count: formattedOrders.length, orders: formattedOrders });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -234,7 +266,7 @@ export const getOrderById = async (req, res) => {
       }
     }
 
-    res.json({ success: true, order });
+    res.json({ success: true, order: formatOrderResponse(req, order) });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -317,7 +349,7 @@ export const updateOrderStatus = async (req, res) => {
       });
     }
 
-    res.json({ success: true, order });
+    res.json({ success: true, order: formatOrderResponse(req, order) });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

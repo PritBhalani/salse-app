@@ -31,6 +31,29 @@ export const openWhatsAppMessage = (phone, message) => {
   );
 };
 
+export const getOrderItemDisplay = (item, catalogById = {}) => {
+  const pid = item?.product?._id || item?.product;
+  const prodInfo =
+    (item?.product && typeof item.product === 'object' ? item.product : null) ||
+    (pid ? catalogById[pid] : null);
+  const qty = Number(item?.quantity || 0);
+  const price = Number(item?.price || 0);
+  const lineTotal = item?.subtotal ?? qty * price;
+  return {
+    name: item?.name || prodInfo?.name || 'Product',
+    variantName: item?.variantName || '',
+    imageUrl: prodInfo?.imageUrl || '',
+    brand: prodInfo?.brand || '',
+    category: prodInfo?.category || '',
+    uom: prodInfo?.uom || 'pcs',
+    quantity: qty,
+    boxCount: Number(item?.boxCount || 0),
+    price,
+    gstAmount: Number(item?.gstAmount || 0),
+    lineTotal,
+  };
+};
+
 // =========================================================================
 // 1. CART REVIEW & CHECKOUT MODAL
 // =========================================================================
@@ -317,7 +340,16 @@ export const ProductDetailModal = ({
 // =========================================================================
 // 3. ORDER DETAIL & RE-ORDER MODAL
 // =========================================================================
-export const OrderDetailModal = ({ visible, order, shopName, t, onReorder, onClose }) => {
+export const OrderDetailModal = ({
+  visible,
+  order,
+  shopName,
+  catalogById = {},
+  t,
+  onReorder,
+  onZoomPhoto,
+  onClose,
+}) => {
   if (!order) return null;
 
   const handleShareOrder = () => {
@@ -363,19 +395,45 @@ export const OrderDetailModal = ({ visible, order, shopName, t, onReorder, onClo
           ) : null}
 
           <ScrollView style={{ maxHeight: 330 }} showsVerticalScrollIndicator={false}>
-            {(order.items || []).map((item, idx) => (
-              <View key={idx} style={styles.orderItemRow}>
-                <View style={{ flex: 1, paddingRight: 8 }}>
-                  <Text style={styles.cartItemName}>{item.name}</Text>
-                  <Text style={styles.cartItemMeta}>
-                    {item.variantName ? `${item.variantName} • ` : ''}
-                    {item.quantity} pcs × ₹{item.price}
-                    {item.gstAmount > 0 ? ` (+₹${item.gstAmount} GST)` : ''}
-                  </Text>
+            {(order.items || []).map((item, idx) => {
+              const info = getOrderItemDisplay(item, catalogById);
+              return (
+                <View key={idx} style={styles.orderItemRow}>
+                  <TouchableOpacity
+                    activeOpacity={info.imageUrl && onZoomPhoto ? 0.75 : 1}
+                    onPress={() => {
+                      if (info.imageUrl && onZoomPhoto) {
+                        onZoomPhoto({
+                          imageUrl: info.imageUrl,
+                          name: info.name,
+                          brand: info.brand,
+                          category: info.category,
+                        });
+                      }
+                    }}
+                    style={styles.orderThumbBox}
+                  >
+                    {info.imageUrl ? (
+                      <Image source={{ uri: info.imageUrl }} style={styles.orderThumbImg} resizeMode="cover" />
+                    ) : (
+                      <Text style={styles.orderThumbFallback}>📦</Text>
+                    )}
+                  </TouchableOpacity>
+                  <View style={{ flex: 1, paddingHorizontal: 10 }}>
+                    <Text style={styles.cartItemName} numberOfLines={2}>
+                      {info.name}
+                    </Text>
+                    <Text style={styles.cartItemMeta}>
+                      {info.variantName ? `${info.variantName} • ` : ''}
+                      {info.quantity} {info.uom}
+                      {info.boxCount > 0 ? ` (${info.boxCount} box)` : ''} × ₹{info.price}
+                      {info.gstAmount > 0 ? ` (+₹${info.gstAmount} GST)` : ''}
+                    </Text>
+                  </View>
+                  <Text style={styles.cartLineTotal}>₹{info.lineTotal.toLocaleString()}</Text>
                 </View>
-                <Text style={styles.cartLineTotal}>₹{(item.subtotal || 0).toLocaleString()}</Text>
-              </View>
-            ))}
+              );
+            })}
           </ScrollView>
 
           <View style={styles.totalsBox}>
@@ -749,6 +807,19 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#1e293b',
   },
+  orderThumbBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#090d16',
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  orderThumbImg: { width: '100%', height: '100%' },
+  orderThumbFallback: { fontSize: 18 },
   cartItemName: { color: '#ffffff', fontSize: 13, fontWeight: 'bold' },
   cartItemMeta: { color: '#94a3b8', fontSize: 11, marginTop: 2 },
   cartQtyControls: { flexDirection: 'row', alignItems: 'center', marginRight: 10 },

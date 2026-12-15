@@ -26,6 +26,7 @@ import {
   OrderDetailModal,
   PaymentNotifyModal,
   ProductDetailModal,
+  getOrderItemDisplay,
   openWhatsAppMessage,
 } from '../components/ShopOwnerModals';
 
@@ -469,6 +470,14 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
     [catalog]
   );
 
+  const catalogById = useMemo(() => {
+    const map = {};
+    catalog.forEach((p) => {
+      if (p?._id) map[p._id] = p;
+    });
+    return map;
+  }, [catalog]);
+
   // Frequently ordered items derived from shop's order history
   const frequentProducts = useMemo(() => {
     if (!orders.length || !catalog.length) return [];
@@ -479,14 +488,12 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         if (pid) freqMap[pid] = (freqMap[pid] || 0) + (it.quantity || 1);
       });
     });
-    const catalogMap = {};
-    catalog.forEach((p) => { catalogMap[p._id] = p; });
     return Object.entries(freqMap)
       .sort((a, b) => b[1] - a[1])
-      .map(([pid]) => catalogMap[pid])
+      .map(([pid]) => catalogById[pid])
       .filter(Boolean)
       .slice(0, 8);
-  }, [orders, catalog]);
+  }, [orders, catalog, catalogById]);
 
   const handleSelectVariant = useCallback((prodId, vIdx) => {
     setSelectedVariants((prev) => ({ ...prev, [prodId]: vIdx }));
@@ -1116,32 +1123,102 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
           {orders.length === 0 ? (
             <Text style={styles.emptyText}>No wholesale orders found.</Text>
           ) : (
-            orders.map((o) => (
-              <TouchableOpacity
-                key={o._id}
-                style={styles.orderCard}
-                activeOpacity={0.8}
-                onPress={() => setSelectedOrder(o)}
-              >
-                <View style={styles.orderHeader}>
-                  <Text style={styles.orderNum}>{o.orderNumber}</Text>
-                  <View style={styles.statusBadge}>
-                    <Text style={styles.statusBadgeText}>
-                      {t.statusLabels[o.status] || o.status}
-                    </Text>
+            orders.map((o) => {
+              const allItems = o.items || [];
+              const previewItems = allItems.slice(0, 4);
+              const extraCount = Math.max(0, allItems.length - previewItems.length);
+              const totalBoxes = allItems.reduce((s, i) => s + (i.boxCount || 1), 0);
+
+              return (
+                <TouchableOpacity
+                  key={o._id}
+                  style={styles.orderCard}
+                  activeOpacity={0.85}
+                  onPress={() => setSelectedOrder(o)}
+                >
+                  <View style={styles.orderHeader}>
+                    <Text style={styles.orderNum}>{o.orderNumber}</Text>
+                    <View style={styles.statusBadge}>
+                      <Text style={styles.statusBadgeText}>
+                        {t.statusLabels[o.status] || o.status}
+                      </Text>
+                    </View>
                   </View>
-                </View>
-                <Text style={styles.orderMeta}>
-                  Placed on: {new Date(o.createdAt).toLocaleDateString('en-IN')} | Bill: {o.billType}
-                </Text>
-                <View style={styles.orderFooter}>
-                  <Text style={styles.orderItems}>
-                    {o.items?.length || 0} Products ({o.items?.reduce((s, i) => s + (i.boxCount || 1), 0)} Boxes) • {t.viewItems} →
+                  <Text style={styles.orderMeta}>
+                    Placed on: {new Date(o.createdAt).toLocaleDateString('en-IN')} • Bill: {o.billType}
                   </Text>
-                  <Text style={styles.orderAmount}>₹{o.totalAmount?.toLocaleString()}</Text>
-                </View>
-              </TouchableOpacity>
-            ))
+
+                  {/* Product Items Preview (Thumbnail, Name, Quantity, Price) */}
+                  <View style={styles.orderItemsPreviewList}>
+                    {previewItems.map((it, idx) => {
+                      const info = getOrderItemDisplay(it, catalogById);
+                      return (
+                        <View
+                          key={`${o._id}-item-${idx}`}
+                          style={[
+                            styles.orderPreviewRow,
+                            idx > 0 && styles.orderPreviewRowBorder,
+                          ]}
+                        >
+                          <TouchableOpacity
+                            activeOpacity={info.imageUrl ? 0.75 : 1}
+                            onPress={() => {
+                              if (info.imageUrl) {
+                                setZoomPhoto({
+                                  imageUrl: info.imageUrl,
+                                  name: info.name,
+                                  brand: info.brand,
+                                  category: info.category,
+                                });
+                              }
+                            }}
+                            style={styles.orderThumbBox}
+                          >
+                            {info.imageUrl ? (
+                              <Image
+                                source={{ uri: info.imageUrl }}
+                                style={styles.orderThumbImg}
+                                resizeMode="cover"
+                              />
+                            ) : (
+                              <Text style={styles.orderThumbFallback}>📦</Text>
+                            )}
+                          </TouchableOpacity>
+
+                          <View style={{ flex: 1, paddingHorizontal: 10 }}>
+                            <Text style={styles.orderPreviewName} numberOfLines={1}>
+                              {info.name}
+                            </Text>
+                            <Text style={styles.orderPreviewMeta} numberOfLines={1}>
+                              {info.variantName ? `${info.variantName} • ` : ''}
+                              Qty: {info.quantity} {info.uom}
+                              {info.boxCount > 0 ? ` (${info.boxCount} box)` : ''} • ₹{info.price}
+                            </Text>
+                          </View>
+
+                          <Text style={styles.orderPreviewSubtotal}>
+                            ₹{info.lineTotal.toLocaleString()}
+                          </Text>
+                        </View>
+                      );
+                    })}
+
+                    {extraCount > 0 && (
+                      <Text style={styles.orderMoreItemsText}>
+                        + {extraCount} more product{extraCount > 1 ? 's' : ''} • Tap to view all
+                      </Text>
+                    )}
+                  </View>
+
+                  <View style={styles.orderFooter}>
+                    <Text style={styles.orderItems}>
+                      {allItems.length} Products ({totalBoxes} Boxes) • {t.viewItems} →
+                    </Text>
+                    <Text style={styles.orderAmount}>₹{o.totalAmount?.toLocaleString()}</Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })
           )}
         </ScrollView>
       )}
@@ -1481,8 +1558,10 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         visible={!!selectedOrder}
         order={selectedOrder}
         shopName={shop?.shopName}
+        catalogById={catalogById}
         t={t}
         onReorder={handleReorder}
+        onZoomPhoto={setZoomPhoto}
         onClose={() => setSelectedOrder(null)}
       />
 
@@ -3003,5 +3082,65 @@ const styles = StyleSheet.create({
     color: '#fb7185',
     fontSize: 13,
     fontWeight: 'bold',
+  },
+  orderItemsPreviewList: {
+    backgroundColor: '#020617',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: 10,
+  },
+  orderPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 7,
+  },
+  orderPreviewRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: '#1e293b',
+  },
+  orderThumbBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    backgroundColor: '#0f172a',
+    borderWidth: 1,
+    borderColor: '#334155',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  orderThumbImg: {
+    width: '100%',
+    height: '100%',
+  },
+  orderThumbFallback: {
+    fontSize: 16,
+  },
+  orderPreviewName: {
+    color: '#f8fafc',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  orderPreviewMeta: {
+    color: '#94a3b8',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  orderPreviewSubtotal: {
+    color: '#34d399',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  orderMoreItemsText: {
+    color: '#38bdf8',
+    fontSize: 11,
+    fontWeight: '600',
+    textAlign: 'center',
+    paddingVertical: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#1e293b',
   },
 });

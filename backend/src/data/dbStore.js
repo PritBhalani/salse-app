@@ -232,6 +232,18 @@ class QueryBuilder {
 
   _populateItem(item, field, selectStr) {
     if (!item) return item;
+    if (field === 'items.product') {
+      const cloned = { ...item };
+      if (Array.isArray(cloned.items)) {
+        cloned.items = cloned.items.map((i) => {
+          const prodId = (i.product?._id || i.product || '').toString();
+          const prod = this.store.collections.products.find((p) => p._id.toString() === prodId);
+          return { ...i, product: prod || i.product };
+        });
+      }
+      return this.store._wrapDoc(cloned, this.collectionName);
+    }
+
     const rawVal = item[field];
     if (!rawVal) return item;
     const cloned = { ...item };
@@ -254,15 +266,6 @@ class QueryBuilder {
       found = this.store.collections.products.find((p) => p._id.toString() === targetId);
     } else if (field === 'route' || field === 'routeId') {
       found = this.store.collections.routes.find((r) => r._id.toString() === targetId);
-    } else if (field === 'items.product') {
-      if (Array.isArray(cloned.items)) {
-        cloned.items = cloned.items.map((i) => {
-          const prodId = (i.product?._id || i.product || '').toString();
-          const prod = this.store.collections.products.find((p) => p._id.toString() === prodId);
-          return { ...i, product: prod || i.product };
-        });
-      }
-      return this.store._wrapDoc(cloned, this.collectionName);
     }
 
     if (found) {
