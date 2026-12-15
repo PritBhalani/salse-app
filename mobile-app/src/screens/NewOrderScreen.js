@@ -304,19 +304,17 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
     [products]
   );
 
-  // Calculate Cart Totals
+  // Calculate Cart Totals (all product prices already include GST)
   let subtotal = 0;
-  let gstTotal = 0;
   let totalPcsCount = 0;
 
   Object.values(cart).forEach((item) => {
     const itemSub = (item.price || 0) * (item.quantity || 0);
     subtotal += itemSub;
     totalPcsCount += item.quantity || 0;
-    gstTotal += Math.round((itemSub * (item.gstPercentage || 18)) / 100);
   });
 
-  const totalAmount = subtotal + gstTotal;
+  const totalAmount = subtotal;
   const totalItemCount = Object.keys(cart).length;
 
   const handleSubmitOrder = async () => {
@@ -355,7 +353,7 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
             {
               text: 'Share WhatsApp Bill 📲',
               onPress: () => {
-                const msg = `*SHIVAM MARKETING - ORDER CONFIRMATION*\n------------------------------\n🏪 *Shop:* ${shop.shopName}\n📄 *Order No:* ${orderNum}\n📑 *Bill Type:* GST Tax Invoice (+GST)\n📦 *Items:* ${totalItemCount} SKU (${totalPcsCount} pcs)\n💰 *Total Amount:* ₹${totalAmount.toLocaleString()}\n🚚 *Status:* PUNCHED TO MORBI WAREHOUSE\n------------------------------\nThank you for your wholesale order!`;
+                const msg = `*SHIVAM MARKETING - ORDER CONFIRMATION*\n------------------------------\n🏪 *Shop:* ${shop.shopName}\n📄 *Order No:* ${orderNum}\n📑 *Billing:* Prices Incl. GST\n📦 *Items:* ${totalItemCount} SKU (${totalPcsCount} pcs)\n💰 *Total Amount:* ₹${totalAmount.toLocaleString()}\n🚚 *Status:* PUNCHED TO MORBI WAREHOUSE\n------------------------------\nThank you for your wholesale order!`;
                 const cleanPhone = shop.phone?.replace(/[^0-9]/g, '');
                 const recipient = cleanPhone?.length === 10 ? '91' + cleanPhone : cleanPhone;
                 Linking.openURL(`https://wa.me/${recipient}?text=${encodeURIComponent(msg)}`);
@@ -390,7 +388,7 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
             {
               text: 'Share WhatsApp Bill 📲',
               onPress: () => {
-                const msg = `*SHIVAM MARKETING - OFFLINE ORDER CONFIRMATION*\n------------------------------\n🏪 *Shop:* ${shop.shopName}\n📄 *Order No:* ${orderNum} (Offline Queued)\n📑 *Bill Type:* GST Tax Invoice (+GST)\n📦 *Items:* ${totalItemCount} SKU (${totalPcsCount} pcs)\n💰 *Total Amount:* ₹${totalAmount.toLocaleString()}\n🚚 *Status:* SAVED LOCALLY (Auto-syncs on network)\n------------------------------\nThank you for your wholesale order!`;
+                const msg = `*SHIVAM MARKETING - OFFLINE ORDER CONFIRMATION*\n------------------------------\n🏪 *Shop:* ${shop.shopName}\n📄 *Order No:* ${orderNum} (Offline Queued)\n📑 *Billing:* Prices Incl. GST\n📦 *Items:* ${totalItemCount} SKU (${totalPcsCount} pcs)\n💰 *Total Amount:* ₹${totalAmount.toLocaleString()}\n🚚 *Status:* SAVED LOCALLY (Auto-syncs on network)\n------------------------------\nThank you for your wholesale order!`;
                 const cleanPhone = shop.phone?.replace(/[^0-9]/g, '');
                 const recipient = cleanPhone?.length === 10 ? '91' + cleanPhone : cleanPhone;
                 Linking.openURL(`https://wa.me/${recipient}?text=${encodeURIComponent(msg)}`);
@@ -511,11 +509,11 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
               </View>
             </View>
 
-            {/* GST-Only Billing Banner */}
+            {/* GST-Inclusive Pricing Banner */}
             <View style={styles.billTypeContainer}>
               <View style={[styles.pillBtn, styles.pillBtnActiveGst]}>
                 <Text style={[styles.pillBtnText, styles.pillBtnTextActive]}>
-                  🏛️ GST Tax Invoice (All Orders Billed with GST)
+                  🏛️ All Product Prices Already Include GST
                 </Text>
               </View>
             </View>
@@ -598,7 +596,7 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
       <View style={styles.footer}>
         <View>
           <Text style={styles.footerLabel}>
-            🛒 {totalItemCount} Items ({totalPcsCount} pcs) • GST Tax Bill
+            🛒 {totalItemCount} Items ({totalPcsCount} pcs) • Incl. GST
           </Text>
           <Text style={styles.footerTotal}>₹{totalAmount.toLocaleString()}</Text>
         </View>

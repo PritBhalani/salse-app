@@ -160,15 +160,6 @@ export const LiveDispatchPage = () => {
                         <span className="font-mono font-bold text-white text-base">
                           {order.orderNumber}
                         </span>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
-                            order.billType === 'GST'
-                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
-                              : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
-                          }`}
-                        >
-                          {order.billType === 'GST' ? 'GST INVOICE' : 'WITHOUT GST (ROUGH)'}
-                        </span>
                         {order.isWithoutVisit || order.orderChannel === 'PHONE_ORDER' ? (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
                             📞 Phone Order (Without Visit)

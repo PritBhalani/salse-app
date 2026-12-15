@@ -72,11 +72,8 @@ export const CartCheckoutModal = ({
   onClose,
 }) => {
   const subtotal = cartItems.reduce((s, it) => s + (it.price || 0) * (it.quantity || 0), 0);
-  const gstEstimate = cartItems.reduce(
-    (s, it) => s + Math.round(((it.price || 0) * (it.quantity || 0) * (it.gstPercentage ?? 18)) / 100),
-    0
-  );
-  const grandTotal = subtotal + gstEstimate;
+  // All product prices already include GST
+  const grandTotal = subtotal;
   const exceedsCredit = creditLimit > 0 && totalDue + grandTotal > creditLimit;
 
   return (
@@ -139,10 +136,10 @@ export const CartCheckoutModal = ({
             })}
           </ScrollView>
 
-          {/* GST Billing Badge */}
+          {/* GST-Inclusive Billing Badge */}
           <View style={[styles.segmentBtn, styles.segmentBtnGst, { marginTop: 10 }]}>
             <Text style={[styles.segmentText, styles.segmentTextActive]}>
-              📄 {t.gstBill}
+              📄 {t.gstBill || 'GST Included in Product Prices'}
             </Text>
           </View>
 
@@ -165,12 +162,8 @@ export const CartCheckoutModal = ({
           {/* Totals */}
           <View style={styles.totalsBox}>
             <View style={styles.totalLine}>
-              <Text style={styles.totalMuted}>Subtotal</Text>
+              <Text style={styles.totalMuted}>Subtotal (Incl. GST)</Text>
               <Text style={styles.totalMutedVal}>₹{subtotal.toLocaleString()}</Text>
-            </View>
-            <View style={styles.totalLine}>
-              <Text style={styles.totalMuted}>Est. GST</Text>
-              <Text style={styles.totalMutedVal}>₹{gstEstimate.toLocaleString()}</Text>
             </View>
             <View style={[styles.totalLine, { marginTop: 4 }]}>
               <Text style={styles.totalStrong}>Grand Total</Text>
@@ -645,7 +638,6 @@ export const ProfileSettingsModal = ({
 // =========================================================================
 export const PaymentNotifyModal = ({ visible, shop, totalDue, onClose }) => {
   const [amount, setAmount] = useState('');
-  const [billBook, setBillBook] = useState('GST');
   const [mode, setMode] = useState('UPI');
   const [refNo, setRefNo] = useState('');
 
@@ -667,7 +659,6 @@ export const PaymentNotifyModal = ({ visible, shop, totalDue, onClose }) => {
       `*Payment Sent Confirmation — ${shop?.shopName || 'Retail Shop'}*\n\n` +
       `City: ${shop?.city || ''}\n` +
       `Amount Paid: *₹${amt.toLocaleString()}*\n` +
-      `Ledger Book: ${billBook === 'GST' ? 'GST Bill' : 'Non-GST / Rough'}\n` +
       `Mode: ${mode}\n` +
       `${refNo ? `Ref / UTR / Cheque No: ${refNo}\n` : ''}` +
       `\nPlease update our shop ledger and send receipt. Thank you!`;
@@ -699,21 +690,6 @@ export const PaymentNotifyModal = ({ visible, shop, totalDue, onClose }) => {
             value={amount}
             onChangeText={setAmount}
           />
-
-          <Text style={[styles.fieldLabel, { marginTop: 10 }]}>Ledger Book</Text>
-          <View style={styles.segmentRow}>
-            {['GST', 'NON_GST'].map((b) => (
-              <TouchableOpacity
-                key={b}
-                style={[styles.segmentBtn, billBook === b && styles.segmentBtnGst]}
-                onPress={() => setBillBook(b)}
-              >
-                <Text style={[styles.segmentText, billBook === b && styles.segmentTextActive]}>
-                  {b === 'GST' ? 'GST Bill' : 'Rough / Non-GST'}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
 
           <Text style={[styles.fieldLabel, { marginTop: 10 }]}>Payment Mode</Text>
           <View style={styles.segmentRow}>

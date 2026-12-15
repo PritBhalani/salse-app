@@ -281,24 +281,10 @@ const ShopCard = React.memo(
           </TouchableOpacity>
         </View>
 
-        {/* Dual Ledger Balance (GST / Non-GST / Total) */}
+        {/* Unified Outstanding Ledger Balance */}
         <View style={styles.balanceGrid}>
           <View style={styles.balanceCol}>
-            <Text style={styles.balanceLabel}>GST Due</Text>
-            <Text style={styles.balanceValGst}>
-              ₹{(shop.gstBalance || 0).toLocaleString()}
-            </Text>
-          </View>
-          <View style={styles.balanceColDivider} />
-          <View style={styles.balanceCol}>
-            <Text style={styles.balanceLabel}>Rough Due</Text>
-            <Text style={styles.balanceValRough}>
-              ₹{(shop.nonGstBalance || 0).toLocaleString()}
-            </Text>
-          </View>
-          <View style={styles.balanceColDivider} />
-          <View style={styles.balanceCol}>
-            <Text style={styles.balanceLabel}>Total Due</Text>
+            <Text style={styles.balanceLabel}>Total Outstanding Balance</Text>
             <Text style={styles.balanceValTotal}>₹{totalDue.toLocaleString()}</Text>
           </View>
         </View>
@@ -1161,22 +1147,6 @@ export const TodayBeatScreen = ({
             <Text style={styles.collectionsTotalCash}>
               ₹{user?.cashInHand?.toLocaleString() || 0}
             </Text>
-            <View style={styles.collectionsDivider} />
-            <View style={styles.collectionsSplitRow}>
-              <View style={styles.collectionsSplitCol}>
-                <Text style={styles.collectionsSplitLabel}>Rough Cash</Text>
-                <Text style={styles.collectionsSplitRough}>
-                  ₹{user?.cashInHand ? Math.round(user.cashInHand * 0.7).toLocaleString() : 0}
-                </Text>
-              </View>
-              <View style={styles.collectionsSplitDivider} />
-              <View style={styles.collectionsSplitCol}>
-                <Text style={styles.collectionsSplitLabel}>GST UPI / Cheque</Text>
-                <Text style={styles.collectionsSplitGst}>
-                  ₹{user?.cashInHand ? Math.round(user.cashInHand * 0.3).toLocaleString() : 0}
-                </Text>
-              </View>
-            </View>
           </View>
 
           <Text style={styles.sectionHeader}>Today's Payment Receipts ({payments.length}):</Text>
@@ -1193,7 +1163,7 @@ export const TodayBeatScreen = ({
                   </Text>
                 </View>
                 <Text style={styles.receiptMeta}>
-                  Collected: {new Date(p.collectedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })} • Book: {p.billType}
+                  Collected: {new Date(p.collectedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                 </Text>
                 <View style={styles.receiptFooter}>
                   <Text style={styles.receiptStatus}>Credited to Ledger</Text>

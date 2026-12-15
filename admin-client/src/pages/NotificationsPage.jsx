@@ -34,7 +34,7 @@ const QUICK_TEMPLATES = [
   {
     label: 'Ledger & Payment Reminder',
     title: '💰 Friendly Payment Reminder',
-    body: 'Please check your pending GST / Rough ledger balance in the app and keep payment ready for our salesman visit.',
+    body: 'Please check your pending account balance in the app and keep payment ready for our salesman visit.',
   },
 ];
 

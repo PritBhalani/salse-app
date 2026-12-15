@@ -64,44 +64,31 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
   const totalDue = (currentShop.gstBalance || 0) + (currentShop.nonGstBalance || 0);
   const [expandedOrders, setExpandedOrders] = useState({});
 
-  // Compute FIFO payment coverage per book (GST and Rough) to determine which bills are PAID vs DUE
+  // Compute FIFO payment coverage across unified ledger to determine which bills are PAID vs DUE
   const ordersWithSettlement = useMemo(() => {
     if (!orders || orders.length === 0) return [];
 
-    let gstPayRemaining = payments
-      .filter((p) => p.billType === 'GST')
-      .reduce((sum, p) => sum + (p.amount || 0), 0);
-    let nonGstPayRemaining = payments
-      .filter((p) => p.billType === 'NON_GST')
-      .reduce((sum, p) => sum + (p.amount || 0), 0);
+    let payRemaining = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
 
     // Oldest orders first to apply payments FIFO
     const sorted = [...orders].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
 
     const settledMap = {};
     for (const ord of sorted) {
-      const isGst = ord.billType === 'GST';
-      const pool = isGst ? gstPayRemaining : nonGstPayRemaining;
       let paidAmount = 0;
       let dueAmount = ord.totalAmount || 0;
       let paymentStatus = 'DUE';
 
-      if (pool >= (ord.totalAmount || 0)) {
+      if (payRemaining >= (ord.totalAmount || 0)) {
         paidAmount = ord.totalAmount || 0;
         dueAmount = 0;
         paymentStatus = 'PAID';
-        if (isGst) gstPayRemaining -= paidAmount;
-        else nonGstPayRemaining -= paidAmount;
-      } else if (pool > 0) {
-        paidAmount = pool;
-        dueAmount = (ord.totalAmount || 0) - pool;
+        payRemaining -= paidAmount;
+      } else if (payRemaining > 0) {
+        paidAmount = payRemaining;
+        dueAmount = (ord.totalAmount || 0) - payRemaining;
         paymentStatus = 'PARTIAL';
-        if (isGst) gstPayRemaining = 0;
-        else nonGstPayRemaining = 0;
-      } else {
-        paidAmount = 0;
-        dueAmount = ord.totalAmount || 0;
-        paymentStatus = 'DUE';
+        payRemaining = 0;
       }
 
       settledMap[ord._id] = {
@@ -179,7 +166,7 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
   const handleShareLedgerWhatsApp = () => {
     const cleanPhone = currentShop.phone?.replace(/[^0-9]/g, '');
     const recipient = cleanPhone?.length === 10 ? '91' + cleanPhone : cleanPhone;
-    const msg = `*SHIVAM MARKETING - WHOLESALE ACCOUNT STATEMENT*\n------------------------------\n🏪 *Shop:* ${currentShop.shopName}\n👤 *Owner:* ${currentShop.ownerName}\n🏛️ *GST Tax Book Balance:* ₹${(currentShop.gstBalance || 0).toLocaleString()}\n💵 *Rough Cash Book Balance:* ₹${(currentShop.nonGstBalance || 0).toLocaleString()}\n💰 *Total Outstanding Due:* ₹${totalDue.toLocaleString()}\n------------------------------\nPlease clear outstanding balance for uninterrupted dispatch deliveries. Thank you!`;
+    const msg = `*SHIVAM MARKETING - WHOLESALE ACCOUNT STATEMENT*\n------------------------------\n🏪 *Shop:* ${currentShop.shopName}\n👤 *Owner:* ${currentShop.ownerName}\n💰 *Total Outstanding Due:* ₹${totalDue.toLocaleString()}\n------------------------------\nPlease clear outstanding balance for uninterrupted dispatch deliveries. Thank you!`;
     Linking.openURL(`https://wa.me/${recipient}?text=${encodeURIComponent(msg)}`);
   };
 
@@ -233,20 +220,10 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
             </TouchableOpacity>
           </View>
 
-          {/* 3-Column Dual Balance Matrix */}
+          {/* Unified Outstanding Balance */}
           <View style={styles.balanceMatrix}>
             <View style={styles.balanceCol}>
-              <Text style={styles.balanceLabel}>GST Due</Text>
-              <Text style={styles.balanceValGst}>₹{(currentShop.gstBalance || 0).toLocaleString()}</Text>
-            </View>
-            <View style={styles.balanceColDivider} />
-            <View style={styles.balanceCol}>
-              <Text style={styles.balanceLabel}>Rough Due</Text>
-              <Text style={styles.balanceValRough}>₹{(currentShop.nonGstBalance || 0).toLocaleString()}</Text>
-            </View>
-            <View style={styles.balanceColDivider} />
-            <View style={styles.balanceCol}>
-              <Text style={styles.balanceLabel}>Total Due</Text>
+              <Text style={styles.balanceLabel}>Total Outstanding Balance</Text>
               <Text style={styles.balanceValTotal}>₹{totalDue.toLocaleString()}</Text>
             </View>
           </View>
@@ -345,14 +322,7 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
                 <View key={o._id} style={styles.itemCard}>
                   {/* Order Header Row */}
                   <View style={styles.itemHeader}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={styles.itemTitle}>{o.orderNumber}</Text>
-                      <View style={[styles.billTypeBadge, o.billType === 'GST' ? styles.billTypeGst : styles.billTypeRough]}>
-                        <Text style={[styles.billTypeText, o.billType === 'GST' ? styles.billTypeTextGst : styles.billTypeTextRough]}>
-                          {o.billType}
-                        </Text>
-                      </View>
-                    </View>
+                    <Text style={styles.itemTitle}>{o.orderNumber}</Text>
                     <View style={styles.statusBadge}>
                       <Text style={styles.statusBadgeText}>{o.status}</Text>
                     </View>
@@ -463,7 +433,7 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
                   <Text style={styles.paymentMode}>{p.mode} {p.chequeNumber ? `(#${p.chequeNumber})` : ''}</Text>
                 </View>
                 <Text style={styles.itemMeta}>
-                  Collected: {new Date(p.collectedAt).toLocaleDateString('en-IN')} | Book: {p.billType}
+                  Collected: {new Date(p.collectedAt).toLocaleDateString('en-IN')}
                 </Text>
                 <View style={styles.itemFooter}>
                   <Text style={styles.paymentCredited}>Credited to Ledger</Text>

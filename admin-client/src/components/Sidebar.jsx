@@ -55,7 +55,7 @@ export const Sidebar = ({ activeTab, onTabChange }) => {
     },
     {
       id: 'shops',
-      label: 'Shops & Dual Ledgers',
+      label: 'Shops & Ledger',
       icon: Building2,
       roles: ['ADMIN', 'WAREHOUSE'],
     },
@@ -142,7 +142,7 @@ export const Sidebar = ({ activeTab, onTabChange }) => {
           <span>Wholesale ERP Engine</span>
         </div>
         <p className="text-[11px] text-slate-400">
-          Dual-Book GST & Rough Ledger isolation active.
+          Unified GST-Inclusive Ledger & Live Dispatch.
         </p>
       </div>
     </aside>

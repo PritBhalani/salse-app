@@ -625,12 +625,8 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
     cartTotalPcs += item.quantity || 0;
   });
   const cartSkuCount = Object.keys(cart).length;
-  const cartGstEstimate = Object.values(cart).reduce(
-    (s, it) =>
-      s + Math.round(((it.price || 0) * (it.quantity || 0) * (it.gstPercentage ?? 18)) / 100),
-    0
-  );
-  const cartGrandTotal = cartSubtotal + cartGstEstimate;
+  // All catalog product prices already include GST — no extra 18% added
+  const cartGrandTotal = cartSubtotal;
   const exceedsCredit = creditLimit > 0 && totalDue + cartGrandTotal > creditLimit;
 
   const handleDirectOrder = async () => {
@@ -1039,11 +1035,11 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                 );
               })}
 
-              {/* GST Billing Mode & Delivery Note */}
+              {/* GST-Inclusive Billing & Delivery Note */}
               <View style={styles.checkoutSectionCard}>
                 <View style={[styles.billOptionBtn, styles.billOptionActive, { marginBottom: 10 }]}>
                   <Text style={[styles.billOptionText, styles.billOptionTextActive]}>
-                    🧾 {t.gstBill || 'GST Tax Invoice'}
+                    🧾 {t.gstBill || 'GST Included in Product Prices'}
                   </Text>
                 </View>
 
@@ -1071,15 +1067,11 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
               {/* Totals Summary & Place Order CTA */}
               <View style={styles.checkoutSummaryCard}>
                 <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>Items Subtotal</Text>
+                  <Text style={styles.summaryLabel}>Items Subtotal (Incl. GST)</Text>
                   <Text style={styles.summaryValue}>₹{cartSubtotal.toLocaleString()}</Text>
                 </View>
-                <View style={styles.summaryRow}>
-                  <Text style={styles.summaryLabel}>Estimated GST</Text>
-                  <Text style={styles.summaryValue}>₹{Math.round(cartGstEstimate).toLocaleString()}</Text>
-                </View>
                 <View style={[styles.summaryRow, styles.summaryGrandRow]}>
-                  <Text style={styles.summaryGrandLabel}>Estimated Total</Text>
+                  <Text style={styles.summaryGrandLabel}>Order Total</Text>
                   <Text style={styles.summaryGrandValue}>₹{Math.round(cartGrandTotal).toLocaleString()}</Text>
                 </View>
 
@@ -1299,25 +1291,15 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
             </View>
           </View>
 
-          {/* Outstanding Balances & Ledger Statement */}
+          {/* Unified Account Statement & Outstanding Balance */}
           <View style={styles.duesCard}>
             <View style={styles.duesHeaderRow}>
               <Text style={styles.duesHeaderTitle}>{t.accountStatement}</Text>
               <View style={styles.ledgerBadge}>
-                <Text style={styles.ledgerBadgeText}>DUAL LEDGER</Text>
+                <Text style={styles.ledgerBadgeText}>ACCOUNT LEDGER</Text>
               </View>
             </View>
             <View style={styles.matrixBox}>
-              <View style={styles.matrixCol}>
-                <Text style={styles.matrixLabel}>{t.gstDue}</Text>
-                <Text style={styles.matrixGst}>₹{shop?.gstBalance?.toLocaleString() || 0}</Text>
-              </View>
-              <View style={styles.matrixDivider} />
-              <View style={styles.matrixCol}>
-                <Text style={styles.matrixLabel}>{t.roughDue}</Text>
-                <Text style={styles.matrixRough}>₹{shop?.nonGstBalance?.toLocaleString() || 0}</Text>
-              </View>
-              <View style={styles.matrixDivider} />
               <View style={styles.matrixCol}>
                 <Text style={styles.matrixLabel}>{t.totalOutstanding}</Text>
                 <Text style={styles.matrixTotal}>₹{totalDue.toLocaleString()}</Text>
@@ -1336,8 +1318,6 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                 onPress={() => {
                   const msg =
                     `*${shop?.shopName || 'Shop'} — Account Statement*\n` +
-                    `GST Due: ₹${(shop?.gstBalance || 0).toLocaleString()}\n` +
-                    `Rough Due: ₹${(shop?.nonGstBalance || 0).toLocaleString()}\n` +
                     `*Total Outstanding: ₹${totalDue.toLocaleString()}*`;
                   openWhatsAppMessage(shop?.assignedSalesmen?.[0]?.phone || '', msg);
                 }}
@@ -1400,7 +1380,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                   </Text>
                 </View>
                 <Text style={styles.orderMeta}>
-                  Collected: {new Date(p.collectedAt).toLocaleDateString('en-IN')} | Book: {p.billType}
+                  Collected: {new Date(p.collectedAt).toLocaleDateString('en-IN')}
                 </Text>
                 <View style={styles.orderFooter}>
                   <Text style={styles.paymentCredited}>Balance Credited</Text>

@@ -189,11 +189,11 @@ export const ShopsLedgerPage = () => {
           <div className="flex items-center gap-2">
             <Building2 className="w-6 h-6 text-sky-400" />
             <h1 className="text-xl font-bold text-white tracking-tight">
-              Shops Directory & Dual Book Ledgers
+              Shops Directory & Ledger
             </h1>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Separated GST & Rough balances, credit limits, GPS locations, and auto-generated shop owner credentials.
+            Unified outstanding balances, credit limits, GPS locations, and auto-generated shop owner credentials.
           </p>
         </div>
 
@@ -319,31 +319,24 @@ export const ShopsLedgerPage = () => {
                   )}
                 </div>
 
-                {/* Dual Ledger Balance Box */}
-                <div className="p-3 rounded-xl bg-slate-800/60 border border-slate-800 grid grid-cols-2 gap-2 text-xs">
+                {/* Unified Ledger Balance Box */}
+                <div className="p-3 rounded-xl bg-slate-800/60 border border-slate-800 flex items-center justify-between text-xs">
                   <div>
                     <span className="text-slate-400 block text-[10px] uppercase tracking-wider font-semibold">
-                      GST Due Balance
+                      Outstanding Balance
                     </span>
-                    <span className="text-sm font-bold text-emerald-400">
-                      ₹{shop.gstBalance?.toLocaleString() || 0}
+                    <span className="text-base font-extrabold text-amber-400">
+                      ₹{totalDue.toLocaleString()}
                     </span>
                   </div>
-                  <div>
+                  <div className="text-right">
                     <span className="text-slate-400 block text-[10px] uppercase tracking-wider font-semibold">
-                      Rough / Cash Due
+                      Credit Limit
                     </span>
-                    <span className="text-sm font-bold text-amber-400">
-                      ₹{shop.nonGstBalance?.toLocaleString() || 0}
+                    <span className="text-xs font-bold text-slate-300">
+                      ₹{shop.creditLimit?.toLocaleString()}
                     </span>
                   </div>
-                </div>
-
-                <div className="mt-2.5 flex items-center justify-between text-xs text-slate-500">
-                  <span>Credit Limit: ₹{shop.creditLimit?.toLocaleString()}</span>
-                  <span className="font-bold text-slate-300">
-                    Total: <b className="text-white">₹{totalDue.toLocaleString()}</b>
-                  </span>
                 </div>
               </div>
 
@@ -420,24 +413,18 @@ export const ShopsLedgerPage = () => {
               </div>
             </div>
 
-            {/* Balances Summary Cards */}
-            <div className="grid grid-cols-3 gap-3 mb-6">
-              <div className="bg-emerald-500/10 border border-emerald-500/30 p-3 rounded-xl">
-                <div className="text-[10px] uppercase font-bold text-emerald-400">GST Book Balance</div>
-                <div className="text-xl font-extrabold text-white">
-                  ₹{selectedShop.gstBalance?.toLocaleString()}
-                </div>
-              </div>
-              <div className="bg-amber-500/10 border border-amber-500/30 p-3 rounded-xl">
-                <div className="text-[10px] uppercase font-bold text-amber-400">Rough / Cash Balance</div>
-                <div className="text-xl font-extrabold text-white">
-                  ₹{selectedShop.nonGstBalance?.toLocaleString()}
-                </div>
-              </div>
+            {/* Unified Balance Summary Cards */}
+            <div className="grid grid-cols-2 gap-3 mb-6">
               <div className="bg-sky-500/10 border border-sky-500/30 p-3 rounded-xl">
-                <div className="text-[10px] uppercase font-bold text-sky-400">Total Outstanding</div>
+                <div className="text-[10px] uppercase font-bold text-sky-400">Total Outstanding Balance</div>
                 <div className="text-xl font-extrabold text-white">
                   ₹{((selectedShop.gstBalance || 0) + (selectedShop.nonGstBalance || 0)).toLocaleString()}
+                </div>
+              </div>
+              <div className="bg-slate-800/50 border border-slate-700 p-3 rounded-xl">
+                <div className="text-[10px] uppercase font-bold text-slate-400">Credit Limit</div>
+                <div className="text-xl font-extrabold text-white">
+                  ₹{(selectedShop.creditLimit || 150000).toLocaleString()}
                 </div>
               </div>
             </div>
@@ -456,7 +443,7 @@ export const ShopsLedgerPage = () => {
                       <tr>
                         <th className="py-2 px-3">Order / Bill #</th>
                         <th className="py-2 px-3">Date</th>
-                        <th className="py-2 px-3">Type</th>
+                        <th className="py-2 px-3">Channel</th>
                         <th className="py-2 px-3">Status</th>
                         <th className="py-2 px-3 text-right">Amount</th>
                       </tr>
@@ -480,22 +467,15 @@ export const ShopsLedgerPage = () => {
                                 {new Date(o.createdAt).toLocaleDateString('en-IN')}
                               </td>
                               <td className="py-2 px-3">
-                                <div className="flex items-center gap-1">
-                                  <span
-                                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                                      o.billType === 'GST'
-                                        ? 'bg-emerald-500/20 text-emerald-300'
-                                        : 'bg-amber-500/20 text-amber-300'
-                                    }`}
-                                  >
-                                    {o.billType}
+                                {o.isWithoutVisit || o.orderChannel === 'PHONE_ORDER' ? (
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300">
+                                    📞 Phone
                                   </span>
-                                  {o.isWithoutVisit || o.orderChannel === 'PHONE_ORDER' ? (
-                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300">
-                                      📞 Phone
-                                    </span>
-                                  ) : null}
-                                </div>
+                                ) : (
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
+                                    📍 Direct / Beat
+                                  </span>
+                                )}
                               </td>
                               <td className="py-2 px-3 text-[11px]">{o.status}</td>
                               <td className="py-2 px-3 text-right font-bold text-white">
@@ -558,7 +538,7 @@ export const ShopsLedgerPage = () => {
                         <th className="py-2 px-3">Receipt #</th>
                         <th className="py-2 px-3">Date</th>
                         <th className="py-2 px-3">Mode</th>
-                        <th className="py-2 px-3">Book</th>
+                        <th className="py-2 px-3">Channel</th>
                         <th className="py-2 px-3 text-right">Amount Paid</th>
                       </tr>
                     </thead>
@@ -576,10 +556,11 @@ export const ShopsLedgerPage = () => {
                             )}
                           </td>
                           <td className="py-2 px-3 text-[11px]">
-                            <div>{p.billType}</div>
                             {p.isWithoutVisit || p.collectionChannel === 'PHONE_COLLECTION' ? (
-                              <span className="text-[9px] font-bold text-purple-400 block">📞 Remote (No Visit)</span>
-                            ) : null}
+                              <span className="text-[9px] font-bold text-purple-400">📞 Remote</span>
+                            ) : (
+                              <span className="text-slate-400">📍 Beat Visit</span>
+                            )}
                           </td>
                           <td className="py-2 px-3 text-right font-bold text-emerald-400">
                             ₹{p.amount.toLocaleString()}
@@ -962,8 +943,7 @@ export const ShopsLedgerPage = () => {
                     This shop currently has an unpaid balance of{' '}
                     <span className="text-white font-bold font-mono">
                       ₹{((deleteConfirmShop.gstBalance || 0) + (deleteConfirmShop.nonGstBalance || 0)).toLocaleString()}
-                    </span>{' '}
-                    (GST: ₹{(deleteConfirmShop.gstBalance || 0).toLocaleString()} • Rough: ₹{(deleteConfirmShop.nonGstBalance || 0).toLocaleString()}).
+                    </span>.
                   </div>
                 </div>
               </div>

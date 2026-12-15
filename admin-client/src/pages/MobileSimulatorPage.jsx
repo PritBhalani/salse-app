@@ -98,7 +98,7 @@ export const MobileSimulatorPage = () => {
   // Payment form
   const [payAmount, setPayAmount] = useState('');
   const [payMode, setPayMode] = useState('CASH');
-  const [payBillType, setPayBillType] = useState('NON_GST');
+  const payBillType = 'GST';
   const [collectionChannel, setCollectionChannel] = useState('IN_PERSON_BEAT'); // 'IN_PERSON_BEAT' or 'PHONE_COLLECTION'
   const [chequeNo, setChequeNo] = useState('');
   const [chequeBank, setChequeBank] = useState('');
@@ -235,20 +235,16 @@ export const MobileSimulatorPage = () => {
     });
   };
 
-  // Calculate order totals
+  // Calculate order totals (all product prices already include GST)
   let subtotal = 0;
-  let gstAmount = 0;
   let totalBoxes = 0;
 
   Object.values(cart).forEach((item) => {
     const line = (item.price || 0) * (item.quantity || 0);
     subtotal += line;
     totalBoxes += Math.ceil(item.quantity / (item.boxQuantity || 1));
-    if (billType === 'GST') {
-      gstAmount += Math.round((line * (item.gstPercentage || 18)) / 100);
-    }
   });
-  const totalAmount = subtotal + gstAmount;
+  const totalAmount = subtotal;
 
   // Submit order
   const handlePunchOrder = async () => {
@@ -435,10 +431,10 @@ export const MobileSimulatorPage = () => {
 
     if (whatsAppData.type === 'ORDER') {
       const isPhone = whatsAppData.orderChannel === 'PHONE_ORDER';
-      msg = `*SHIVAM MARKETING - ORDER CONFIRMATION*\n------------------------------\n🏪 *Shop:* ${whatsAppData.shop?.shopName}\n📄 *Order No:* ${whatsAppData.orderNumber}\n📑 *Bill Type:* ${whatsAppData.billType === 'GST' ? 'GST Invoice (+18%)' : 'Without GST (Rough Cash)'}\n📞 *Channel:* ${isPhone ? 'Phone Call Order (Without Visit)' : 'In-Person Beat Visit'}\n📦 *Items:* ${whatsAppData.itemCount} Items (${whatsAppData.totalBoxes || 1} Boxes)\n💰 *Total Amount:* ₹${whatsAppData.totalAmount.toLocaleString()}\n🚚 *Status:* PUNCHED TO WAREHOUSE\n------------------------------\nThank you for your business!`;
+      msg = `*SHIVAM MARKETING - ORDER CONFIRMATION*\n------------------------------\n🏪 *Shop:* ${whatsAppData.shop?.shopName}\n📄 *Order No:* ${whatsAppData.orderNumber}\n📑 *Pricing:* Prices Include GST\n📞 *Channel:* ${isPhone ? 'Phone Call Order (Without Visit)' : 'In-Person Beat Visit'}\n📦 *Items:* ${whatsAppData.itemCount} Items (${whatsAppData.totalBoxes || 1} Boxes)\n💰 *Total Amount:* ₹${whatsAppData.totalAmount.toLocaleString()}\n🚚 *Status:* PUNCHED TO WAREHOUSE\n------------------------------\nThank you for your business!`;
     } else {
       const isRemote = whatsAppData.collectionChannel === 'PHONE_COLLECTION';
-      msg = `*SHIVAM MARKETING - PAYMENT RECEIPT*\n------------------------------\n🏪 *Shop:* ${whatsAppData.shop?.shopName}\n🧾 *Receipt No:* ${whatsAppData.receiptNumber}\n📑 *Book:* ${whatsAppData.billType === 'GST' ? 'GST Official Ledger' : 'Rough Cash Ledger'}\n📞 *Type:* ${isRemote ? 'Remote Payment (Online/UPI)' : 'In-Person Cash Collection'}\n💵 *Amount Received:* ₹${whatsAppData.amount.toLocaleString()}\n💳 *Mode:* ${whatsAppData.mode}\n✅ *Status:* RECEIVED & CREDITED\n------------------------------\nThank you for the prompt payment!`;
+      msg = `*SHIVAM MARKETING - PAYMENT RECEIPT*\n------------------------------\n🏪 *Shop:* ${whatsAppData.shop?.shopName}\n🧾 *Receipt No:* ${whatsAppData.receiptNumber}\n📞 *Type:* ${isRemote ? 'Remote Payment (Online/UPI)' : 'In-Person Cash Collection'}\n💵 *Amount Received:* ₹${whatsAppData.amount.toLocaleString()}\n💳 *Mode:* ${whatsAppData.mode}\n✅ *Status:* RECEIVED & CREDITED\n------------------------------\nThank you for the prompt payment!`;
     }
 
     return `https://wa.me/${recipient}?text=${encodeURIComponent(msg)}`;
@@ -744,26 +740,12 @@ export const MobileSimulatorPage = () => {
                                     </a>
                                   </div>
 
-                                  {/* Dual Balance Matrix */}
-                                  <div className="grid grid-cols-3 gap-1.5 p-2 rounded-xl bg-slate-950 border border-slate-800/80 text-center text-[10px]">
-                                    <div>
-                                      <span className="text-slate-500 block">GST Due</span>
-                                      <span className="font-bold text-emerald-400">
-                                        ₹{shop.gstBalance?.toLocaleString() || 0}
-                                      </span>
-                                    </div>
-                                    <div>
-                                      <span className="text-slate-500 block">Rough Due</span>
-                                      <span className="font-bold text-amber-400">
-                                        ₹{shop.nonGstBalance?.toLocaleString() || 0}
-                                      </span>
-                                    </div>
-                                    <div>
-                                      <span className="text-slate-500 block">Total Due</span>
-                                      <span className="font-bold text-white">
-                                        ₹{totalDue.toLocaleString()}
-                                      </span>
-                                    </div>
+                                  {/* Unified Account Balance */}
+                                  <div className="p-2 rounded-xl bg-slate-950 border border-slate-800/80 text-center text-[10px]">
+                                    <span className="text-slate-500 block">Total Outstanding Due</span>
+                                    <span className="font-bold text-white text-xs">
+                                      ₹{totalDue.toLocaleString()}
+                                    </span>
                                   </div>
 
                                   {/* Buttons */}
@@ -1086,12 +1068,8 @@ export const MobileSimulatorPage = () => {
                     {salesmanTab === 'COLLECTIONS' && (
                       <div className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
                         <div className="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-950/60 to-slate-900 border border-emerald-800/40 space-y-2">
-                          <span className="text-[10px] font-bold text-emerald-300 uppercase">Today's Total Cash In Hand</span>
+                          <span className="text-[10px] font-bold text-emerald-300 uppercase">Today's Total Collections</span>
                           <div className="text-2xl font-extrabold text-emerald-400">₹35,000</div>
-                          <div className="grid grid-cols-2 gap-2 text-[11px] pt-2 border-t border-slate-800">
-                            <div>Rough Cash: <b className="text-amber-400">₹25,000</b></div>
-                            <div>GST Cheque/UPI: <b className="text-emerald-400">₹10,000</b></div>
-                          </div>
                         </div>
 
                         <div className="space-y-2">
@@ -1227,25 +1205,11 @@ export const MobileSimulatorPage = () => {
                         </button>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-1.5 p-2 rounded-xl bg-slate-950 border border-slate-800 text-center text-[10px]">
-                        <div>
-                          <span className="text-slate-500 block">GST Due</span>
-                          <span className="font-bold text-emerald-400 text-xs">
-                            ₹{selectedShop.gstBalance?.toLocaleString() || 0}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-slate-500 block">Rough Due</span>
-                          <span className="font-bold text-amber-400 text-xs">
-                            ₹{selectedShop.nonGstBalance?.toLocaleString() || 0}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-slate-500 block">Total Due</span>
-                          <span className="font-bold text-white text-xs">
-                            ₹{((selectedShop.gstBalance || 0) + (selectedShop.nonGstBalance || 0)).toLocaleString()}
-                          </span>
-                        </div>
+                      <div className="p-2 rounded-xl bg-slate-950 border border-slate-800 text-center text-[10px]">
+                        <span className="text-slate-500 block">Total Outstanding Due</span>
+                        <span className="font-bold text-white text-xs">
+                          ₹{((selectedShop.gstBalance || 0) + (selectedShop.nonGstBalance || 0)).toLocaleString()}
+                        </span>
                       </div>
                     </div>
 
@@ -1310,11 +1274,11 @@ export const MobileSimulatorPage = () => {
                       <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs space-y-1.5">
                         <div className="flex items-center justify-between text-slate-300">
                           <span className="font-mono text-[11px]">ORD-2026-0001</span>
-                          <span className="font-bold text-emerald-400">GST Bill: ₹29,642</span>
+                          <span className="font-bold text-emerald-400">Order: ₹29,642</span>
                         </div>
                         <div className="flex items-center justify-between text-slate-300">
                           <span className="font-mono text-[11px]">RCP-2026-0001</span>
-                          <span className="font-bold text-amber-400">Rough Cash: -₹15,000</span>
+                          <span className="font-bold text-sky-400">Payment: -₹15,000</span>
                         </div>
                       </div>
                     </div>
@@ -1352,10 +1316,10 @@ export const MobileSimulatorPage = () => {
                         </div>
                       </div>
 
-                      {/* GST Billing Indicator */}
+                      {/* GST-Inclusive Pricing Indicator */}
                       <div className="p-2.5 rounded-2xl bg-slate-900 border border-slate-800">
                         <div className="py-1.5 rounded-xl text-xs font-bold border bg-emerald-600/20 border-emerald-500 text-emerald-300 text-center">
-                          🏛️ GST Tax Bill (+18%)
+                          🏛️ All Product Prices Already Include GST
                         </div>
                       </div>
 
@@ -1403,7 +1367,7 @@ export const MobileSimulatorPage = () => {
                                     {prod.brand} • Box: {prod.boxQuantity} {prod.uom}
                                   </div>
                                   <div className="text-[11px] font-extrabold text-emerald-400">
-                                    ₹{prod.basePrice} <span className="text-[9px] text-slate-500 font-normal">(+GST)</span>
+                                    ₹{prod.basePrice} <span className="text-[9px] text-slate-500 font-normal">(Incl. GST)</span>
                                   </div>
                                 </div>
                               </div>
@@ -1505,31 +1469,12 @@ export const MobileSimulatorPage = () => {
                       </div>
                     </div>
 
-                    <div className="p-3 rounded-2xl bg-slate-900 border border-slate-800">
-                      <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
-                        Select Target Ledger Book:
+                    <div className="p-3 rounded-2xl bg-slate-900 border border-slate-800 text-center">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                        Total Outstanding Balance
                       </span>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <button
-                          onClick={() => setPayBillType('NON_GST')}
-                          className={`py-1.5 rounded-xl text-xs font-bold border ${
-                            payBillType === 'NON_GST'
-                              ? 'bg-amber-600 border-amber-500 text-white'
-                              : 'bg-slate-800 border-slate-700 text-slate-400'
-                          }`}
-                        >
-                          Rough Due: ₹{selectedShop.nonGstBalance?.toLocaleString() || 0}
-                        </button>
-                        <button
-                          onClick={() => setPayBillType('GST')}
-                          className={`py-1.5 rounded-xl text-xs font-bold border ${
-                            payBillType === 'GST'
-                              ? 'bg-emerald-600 border-emerald-500 text-white'
-                              : 'bg-slate-800 border-slate-700 text-slate-400'
-                          }`}
-                        >
-                          GST Due: ₹{selectedShop.gstBalance?.toLocaleString() || 0}
-                        </button>
+                      <div className="text-xl font-extrabold text-amber-400 mt-1">
+                        ₹{((selectedShop.gstBalance || 0) + (selectedShop.nonGstBalance || 0)).toLocaleString()}
                       </div>
                     </div>
 
@@ -1879,15 +1824,9 @@ export const MobileSimulatorPage = () => {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2 p-2 rounded-xl bg-slate-950 border border-slate-800 text-center">
-                        <div>
-                          <span className="text-slate-500 text-[10px] block">GST Tax Due</span>
-                          <span className="font-extrabold text-emerald-400 text-sm">₹24,500</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-500 text-[10px] block">Rough Cash Due</span>
-                          <span className="font-extrabold text-amber-400 text-sm">₹45,000</span>
-                        </div>
+                      <div className="p-2 rounded-xl bg-slate-950 border border-slate-800 text-center">
+                        <span className="text-slate-500 text-[10px] block">Total Outstanding Balance</span>
+                        <span className="font-extrabold text-amber-400 text-sm">₹69,500</span>
                       </div>
                     </div>
 
@@ -2128,7 +2067,7 @@ export const MobileSimulatorPage = () => {
                   </div>
                 )}
 
-                {/* 4. SHOP OWNER DUAL LEDGER */}
+                {/* 4. SHOP OWNER LEDGER */}
                 {shopOwnerTab === 'LEDGER' && (
                   <div className="flex-1 overflow-y-auto p-3.5 space-y-3 text-xs">
                     <span className="font-bold text-slate-300 uppercase tracking-wider text-[11px] block">

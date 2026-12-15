@@ -29,12 +29,13 @@ export const recordPayment = async (req, res) => {
     } = req.body;
 
     const salesmanId = req.user._id;
+    const resolvedBillType = billType || 'GST';
 
-    if (!shopId || amount === undefined || !billType) {
-      return res.status(400).json({ success: false, message: 'Shop, amount and billType are required' });
+    if (!shopId || amount === undefined) {
+      return res.status(400).json({ success: false, message: 'Shop and payment amount are required' });
     }
 
-    if (!['GST', 'NON_GST'].includes(billType)) {
+    if (!['GST', 'NON_GST'].includes(resolvedBillType)) {
       return res.status(400).json({ success: false, message: 'Invalid billType (must be GST or NON_GST)' });
     }
 
@@ -62,7 +63,7 @@ export const recordPayment = async (req, res) => {
       receiptNumber,
       shop: shop._id,
       salesman: salesmanId,
-      billType,
+      billType: resolvedBillType,
       amount: parsedAmount,
       mode: paymentMode,
       chequeNumber,
@@ -76,11 +77,20 @@ export const recordPayment = async (req, res) => {
       collectedAt: new Date(),
     });
 
-    // Update Shop's Dual Ledger balance
-    if (billType === 'GST') {
-      shop.gstBalance = Math.max(0, shop.gstBalance - parsedAmount);
-    } else {
-      shop.nonGstBalance = Math.max(0, shop.nonGstBalance - parsedAmount);
+    // Update Shop unified outstanding balance cleanly across single/legacy balance fields
+    let remainingPayment = parsedAmount;
+    if (resolvedBillType === 'NON_GST' && (shop.nonGstBalance || 0) > 0) {
+      const deduct = Math.min(shop.nonGstBalance || 0, remainingPayment);
+      shop.nonGstBalance = Math.max(0, (shop.nonGstBalance || 0) - deduct);
+      remainingPayment -= deduct;
+    }
+    if (remainingPayment > 0 && (shop.gstBalance || 0) > 0) {
+      const deduct = Math.min(shop.gstBalance || 0, remainingPayment);
+      shop.gstBalance = Math.max(0, (shop.gstBalance || 0) - deduct);
+      remainingPayment -= deduct;
+    }
+    if (remainingPayment > 0 && (shop.nonGstBalance || 0) > 0) {
+      shop.nonGstBalance = Math.max(0, (shop.nonGstBalance || 0) - remainingPayment);
     }
     await shop.save();
 
@@ -101,6 +111,7 @@ export const recordPayment = async (req, res) => {
       updatedBalances: {
         gstBalance: shop.gstBalance,
         nonGstBalance: shop.nonGstBalance,
+        totalDue: (shop.gstBalance || 0) + (shop.nonGstBalance || 0),
       },
     });
   } catch (error) {

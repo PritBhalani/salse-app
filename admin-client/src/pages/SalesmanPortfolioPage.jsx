@@ -326,9 +326,6 @@ export const SalesmanPortfolioPage = () => {
                                         <div className="flex items-center justify-between px-3 py-2 border-b border-slate-800">
                                           <div className="flex items-center gap-2">
                                             <span className="text-xs font-mono font-bold text-white">{order.orderNumber}</span>
-                                            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${order.billType === 'GST' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
-                                              {order.billType}
-                                            </span>
                                             <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${STATUS_COLORS[order.status] || ''}`}>
                                               {order.status}
                                             </span>
@@ -446,9 +443,6 @@ export const SalesmanPortfolioPage = () => {
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-xs font-mono font-bold text-white">{order.orderNumber}</span>
                               <span className="text-[10px] text-slate-400">{order.shop?.shopName}</span>
-                              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${order.billType === 'GST' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
-                                {order.billType}
-                              </span>
                               <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${STATUS_COLORS[order.status] || ''}`}>
                                 {order.status}
                               </span>

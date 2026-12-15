@@ -59,7 +59,7 @@ export const MobileDrawer = ({ isOpen, onClose, activeTab, onTabChange }) => {
     },
     {
       id: 'shops',
-      label: 'Shops & Dual Ledgers',
+      label: 'Shops & Ledger',
       icon: Building2,
       badge: null,
     },

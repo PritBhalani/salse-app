@@ -23,8 +23,8 @@ export const DashboardPage = ({ onNavigate }) => {
   const { user } = useAuth();
   const { toast } = useToast();
   const [stats, setStats] = useState({
-    totalGstTurnover: 0,
-    totalNonGstTurnover: 0,
+    totalTurnover: 0,
+    totalOrdersCount: 0,
     pendingOrdersCount: 0,
     totalMarketDue: 0,
     totalCashInField: 0,
@@ -52,14 +52,12 @@ export const DashboardPage = ({ onNavigate }) => {
       const salesTeam = usersRes.data.users || [];
       const payments = paymentsRes.data.payments || [];
 
-      // Calculate dual turnovers
-      let gstTurnover = 0;
-      let nonGstTurnover = 0;
+      // Calculate unified sales turnover
+      let totalTurnover = 0;
       let pendingCount = 0;
 
       orders.forEach((o) => {
-        if (o.billType === 'GST') gstTurnover += o.totalAmount;
-        else nonGstTurnover += o.totalAmount;
+        totalTurnover += o.totalAmount || 0;
         if (o.status === 'PENDING' || o.status === 'PACKED') pendingCount++;
       });
 
@@ -76,8 +74,8 @@ export const DashboardPage = ({ onNavigate }) => {
       });
 
       setStats({
-        totalGstTurnover: gstTurnover,
-        totalNonGstTurnover: nonGstTurnover,
+        totalTurnover,
+        totalOrdersCount: orders.length,
         pendingOrdersCount: pendingCount,
         totalMarketDue: totalDue,
         totalCashInField: cashInField,
@@ -110,7 +108,7 @@ export const DashboardPage = ({ onNavigate }) => {
             </span>
           </h1>
           <p className="text-sm text-slate-400 mt-1">
-            Real-time field sales dispatch, dual-book accounting balances, and route calling status.
+            Real-time field sales dispatch, unified shop ledger balances, and route calling status.
           </p>
         </div>
 
@@ -137,7 +135,7 @@ export const DashboardPage = ({ onNavigate }) => {
 
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Turnover Split */}
+        {/* Total Turnover */}
         <div className="bg-slate-900 p-5 rounded-2xl border border-slate-800 shadow-sm">
           <div className="flex items-center justify-between text-slate-400 mb-3">
             <span className="text-xs font-semibold uppercase tracking-wider">Total Sales Turnover</span>
@@ -146,11 +144,11 @@ export const DashboardPage = ({ onNavigate }) => {
             </div>
           </div>
           <div className="text-2xl font-extrabold text-white">
-            ₹{(stats.totalGstTurnover + stats.totalNonGstTurnover).toLocaleString()}
+            ₹{stats.totalTurnover.toLocaleString()}
           </div>
-          <div className="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
-            <span className="text-emerald-400 font-medium">GST: ₹{stats.totalGstTurnover.toLocaleString()}</span>
-            <span className="text-amber-400 font-medium">Rough: ₹{stats.totalNonGstTurnover.toLocaleString()}</span>
+          <div className="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
+            <span className="text-emerald-400 font-medium">GST Included in Prices</span>
+            <span>{stats.totalOrdersCount} Orders</span>
           </div>
         </div>
 
@@ -248,7 +246,7 @@ export const DashboardPage = ({ onNavigate }) => {
                   <th className="py-2.5 px-3 rounded-l-lg">Order #</th>
                   <th className="py-2.5 px-3">Shop & City</th>
                   <th className="py-2.5 px-3">Salesman</th>
-                  <th className="py-2.5 px-3">Bill Type</th>
+                  <th className="py-2.5 px-3">Channel</th>
                   <th className="py-2.5 px-3">Amount</th>
                   <th className="py-2.5 px-3 rounded-r-lg">Status</th>
                 </tr>
@@ -263,14 +261,12 @@ export const DashboardPage = ({ onNavigate }) => {
                     </td>
                     <td className="py-3 px-3 text-slate-400">{order.salesman?.name}</td>
                     <td className="py-3 px-3">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          order.billType === 'GST'
-                            ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
-                            : 'bg-amber-500/10 text-amber-400 border border-amber-500/30'
-                        }`}
-                      >
-                        {order.billType === 'GST' ? 'GST Tax' : 'Rough / Cash'}
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/10 text-sky-400 border border-sky-500/30">
+                        {order.isWithoutVisit || order.orderChannel === 'PHONE_ORDER'
+                          ? '📞 Phone'
+                          : order.orderChannel === 'DIRECT_REORDER'
+                          ? '🏪 Shop App'
+                          : '📍 Beat'}
                       </span>
                     </td>
                     <td className="py-3 px-3 font-bold text-white">₹{order.totalAmount.toLocaleString()}</td>

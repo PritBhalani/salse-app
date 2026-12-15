@@ -103,15 +103,10 @@ export const createOrder = async (req, res) => {
       }
 
       const itemSubtotal = quantity * price;
-
-      let itemGst = 0;
-      if (resolvedBillType === 'GST') {
-        const gstPct = product.gstPercentage || 18;
-        itemGst = Math.round((itemSubtotal * gstPct) / 100);
-      }
+      // Product prices already include GST — do not add extra 18% on top
+      const itemGst = 0;
 
       subtotal += itemSubtotal;
-      gstTotal += itemGst;
 
       const itemSku = item.sku || product.sku || '';
 
@@ -123,9 +118,9 @@ export const createOrder = async (req, res) => {
         quantity,
         boxCount,
         price,
-        gstPercentage: resolvedBillType === 'GST' ? product.gstPercentage : 0,
+        gstPercentage: product.gstPercentage || 0,
         gstAmount: itemGst,
-        subtotal: itemSubtotal + itemGst,
+        subtotal: itemSubtotal,
       });
 
       // Stage stock deduction (saved only after all items validate)
@@ -171,12 +166,8 @@ export const createOrder = async (req, res) => {
       status: 'PENDING',
     });
 
-    // Update Shop Dual Ledger balance
-    if (resolvedBillType === 'GST') {
-      shop.gstBalance += totalAmount;
-    } else {
-      shop.nonGstBalance += totalAmount;
-    }
+    // Update Shop unified ledger balance
+    shop.gstBalance = (shop.gstBalance || 0) + totalAmount;
     shop.lastVisitedAt = new Date();
     await shop.save();
 
@@ -329,10 +320,19 @@ export const updateOrderStatus = async (req, res) => {
 
       const shopDoc = await Shop.findById(order.shop?._id || order.shop);
       if (shopDoc) {
-        if (order.billType === 'GST') {
-          shopDoc.gstBalance = Math.max(0, (shopDoc.gstBalance || 0) - order.totalAmount);
-        } else {
-          shopDoc.nonGstBalance = Math.max(0, (shopDoc.nonGstBalance || 0) - order.totalAmount);
+        let remainingToReverse = order.totalAmount || 0;
+        if (order.billType === 'NON_GST' && (shopDoc.nonGstBalance || 0) > 0) {
+          const deductNonGst = Math.min(shopDoc.nonGstBalance || 0, remainingToReverse);
+          shopDoc.nonGstBalance = Math.max(0, (shopDoc.nonGstBalance || 0) - deductNonGst);
+          remainingToReverse -= deductNonGst;
+        }
+        if (remainingToReverse > 0 && (shopDoc.gstBalance || 0) > 0) {
+          const deductGst = Math.min(shopDoc.gstBalance || 0, remainingToReverse);
+          shopDoc.gstBalance = Math.max(0, (shopDoc.gstBalance || 0) - deductGst);
+          remainingToReverse -= deductGst;
+        }
+        if (remainingToReverse > 0 && (shopDoc.nonGstBalance || 0) > 0) {
+          shopDoc.nonGstBalance = Math.max(0, (shopDoc.nonGstBalance || 0) - remainingToReverse);
         }
         await shopDoc.save();
       }

@@ -80,7 +80,7 @@ export const CallingSheetPage = () => {
       : 'in 2-3 days';
 
     const text = encodeURIComponent(
-      `*Shivam Marketing - Bath Accessories Wholesale*\n\nNamaste ${shop.ownerName || shop.shopName} ji,\n\nOur representative *${salesmanName}* will visit your shop on *${visitDateStr}* to collect pending payments and take fresh orders for bath accessories & fittings.\n\n*Current Due Summary:*\n- GST Bill Due: ₹${shop.gstBalance.toLocaleString()}\n- Rough/Non-GST Due: ₹${shop.nonGstBalance.toLocaleString()}\n*Total Due: ₹${shop.totalDue.toLocaleString()}*\n\nPlease keep the payment ready.\nThank you!`
+      `*Shivam Marketing - Bath Accessories Wholesale*\n\nNamaste ${shop.ownerName || shop.shopName} ji,\n\nOur representative *${salesmanName}* will visit your shop on *${visitDateStr}* to collect pending payments and take fresh orders for bath accessories & fittings.\n\n*Current Total Due:* ₹${shop.totalDue.toLocaleString()}\n\nPlease keep the payment ready.\nThank you!`
     );
     return `https://wa.me/91${shop.phone}?text=${text}`;
   };
@@ -272,16 +272,10 @@ export const CallingSheetPage = () => {
                     </div>
                   </td>
 
-                  {/* Dual Balances */}
+                  {/* Unified Outstanding Balance */}
                   <td className="py-3.5 px-4 text-right">
                     <div className="font-extrabold text-amber-400 text-sm">
                       ₹{shop.totalDue.toLocaleString()}
-                    </div>
-                    <div className="text-[11px] text-emerald-400">
-                      GST: ₹{shop.gstBalance.toLocaleString()}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      Rough: ₹{shop.nonGstBalance.toLocaleString()}
                     </div>
                   </td>
 

@@ -14,7 +14,7 @@ import { mobileAPI } from '../config/api';
 
 export const CollectPaymentScreen = ({ shop, onBack, onPaymentSuccess }) => {
   const [collectionChannel, setCollectionChannel] = useState('IN_PERSON_BEAT'); // 'IN_PERSON_BEAT' | 'PHONE_COLLECTION'
-  const [billType, setBillType] = useState('GST'); // 'GST' | 'NON_GST'
+  const billType = 'GST'; // Unified ledger
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState('CASH'); // 'CASH', 'UPI', 'CHEQUE', 'BANK_TRANSFER'
   const [chequeNumber, setChequeNumber] = useState('');
@@ -22,9 +22,7 @@ export const CollectPaymentScreen = ({ shop, onBack, onPaymentSuccess }) => {
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const gstDue = shop.gstBalance || 0;
-  const nonGstDue = shop.nonGstBalance || 0;
-  const totalDue = gstDue + nonGstDue;
+  const totalDue = (shop.gstBalance || 0) + (shop.nonGstBalance || 0);
 
   const handleRecordPayment = async () => {
     const parsedAmount = parseFloat(amount);
@@ -57,12 +55,12 @@ export const CollectPaymentScreen = ({ shop, onBack, onPaymentSuccess }) => {
         const rcpNum = res.data.payment?.receiptNumber || 'RCP-NEW';
         Alert.alert(
           'Payment Recorded! 💵',
-          `Receipt ${rcpNum} generated for ₹${parsedAmount.toLocaleString()}.\n${isRemote ? '📞 Remote payment' : '📍 Beat payment'} credited to ${billType === 'GST' ? 'GST Official Ledger' : 'Rough Cash Ledger'}.`,
+          `Receipt ${rcpNum} generated for ₹${parsedAmount.toLocaleString()}.\n${isRemote ? '📞 Remote payment' : '📍 Beat payment'} credited to Shop Ledger.`,
           [
             {
               text: 'Share WhatsApp Receipt 📲',
               onPress: () => {
-                const msg = `*SHIVAM MARKETING - PAYMENT RECEIPT*\n------------------------------\n🏪 *Shop:* ${shop.shopName}\n🧾 *Receipt No:* ${rcpNum}\n📑 *Ledger Book:* ${billType === 'GST' ? 'GST Official Ledger' : 'Rough Cash Ledger'}\n💵 *Amount Received:* ₹${parsedAmount.toLocaleString()}\n💳 *Mode:* ${mode}\n📍 *Channel:* ${isRemote ? '📞 Remote Phone Collection' : '📍 In-Person Beat Visit'}\n✅ *Status:* RECEIVED & CREDITED\n------------------------------\nThank you for your timely wholesale payment!`;
+                const msg = `*SHIVAM MARKETING - PAYMENT RECEIPT*\n------------------------------\n🏪 *Shop:* ${shop.shopName}\n🧾 *Receipt No:* ${rcpNum}\n💵 *Amount Received:* ₹${parsedAmount.toLocaleString()}\n💳 *Mode:* ${mode}\n📍 *Channel:* ${isRemote ? '📞 Remote Phone Collection' : '📍 In-Person Beat Visit'}\n✅ *Status:* RECEIVED & CREDITED\n------------------------------\nThank you for your timely wholesale payment!`;
                 const cleanPhone = shop.phone?.replace(/[^0-9]/g, '');
                 const recipient = cleanPhone?.length === 10 ? '91' + cleanPhone : cleanPhone;
                 Linking.openURL(`https://wa.me/${recipient}?text=${encodeURIComponent(msg)}`);
@@ -141,86 +139,20 @@ export const CollectPaymentScreen = ({ shop, onBack, onPaymentSuccess }) => {
           </View>
         </View>
 
-        {/* 3-Column Dual Balance Matrix Card */}
+        {/* Unified Account Balance Card */}
         <View style={styles.duesCard}>
           <View style={styles.duesHeaderRow}>
-            <Text style={styles.duesHeaderTitle}>Account Statement & Current Balances</Text>
+            <Text style={styles.duesHeaderTitle}>Account Statement & Current Balance</Text>
             <View style={styles.ledgerBadge}>
-              <Text style={styles.ledgerBadgeText}>DUAL LEDGER</Text>
+              <Text style={styles.ledgerBadgeText}>ACCOUNT LEDGER</Text>
             </View>
           </View>
 
           <View style={styles.matrixBox}>
             <View style={styles.matrixCol}>
-              <Text style={styles.matrixLabel}>GST Book Due</Text>
-              <Text style={styles.matrixGst}>₹{gstDue.toLocaleString()}</Text>
-            </View>
-            <View style={styles.matrixDivider} />
-            <View style={styles.matrixCol}>
-              <Text style={styles.matrixLabel}>Rough Cash Due</Text>
-              <Text style={styles.matrixRough}>₹{nonGstDue.toLocaleString()}</Text>
-            </View>
-            <View style={styles.matrixDivider} />
-            <View style={styles.matrixCol}>
-              <Text style={styles.matrixLabel}>Total Due</Text>
+              <Text style={styles.matrixLabel}>Total Outstanding Due</Text>
               <Text style={styles.matrixTotal}>₹{totalDue.toLocaleString()}</Text>
             </View>
-          </View>
-        </View>
-
-        {/* Target Ledger Book Selector */}
-        <View style={styles.formSection}>
-          <Text style={styles.sectionLabel}>Select Target Ledger Book:</Text>
-          <View style={styles.targetBookRow}>
-            <TouchableOpacity
-              style={[
-                styles.targetBookBtn,
-                billType === 'NON_GST' && styles.targetBookBtnActiveNonGst,
-              ]}
-              onPress={() => setBillType('NON_GST')}
-            >
-              <Text
-                style={[
-                  styles.targetBookTitle,
-                  billType === 'NON_GST' && styles.targetBookTitleActive,
-                ]}
-              >
-                💵 Rough / Cash Ledger
-              </Text>
-              <Text
-                style={[
-                  styles.targetBookDue,
-                  billType === 'NON_GST' && styles.targetBookDueActive,
-                ]}
-              >
-                Due: ₹{nonGstDue.toLocaleString()}
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.targetBookBtn,
-                billType === 'GST' && styles.targetBookBtnActiveGst,
-              ]}
-              onPress={() => setBillType('GST')}
-            >
-              <Text
-                style={[
-                  styles.targetBookTitle,
-                  billType === 'GST' && styles.targetBookTitleActive,
-                ]}
-              >
-                🏛️ GST Tax Invoice
-              </Text>
-              <Text
-                style={[
-                  styles.targetBookDue,
-                  billType === 'GST' && styles.targetBookDueActive,
-                ]}
-              >
-                Due: ₹{gstDue.toLocaleString()}
-              </Text>
-            </TouchableOpacity>
           </View>
         </View>
 
@@ -249,28 +181,6 @@ export const CollectPaymentScreen = ({ shop, onBack, onPaymentSuccess }) => {
                 }}
               >
                 <Text style={styles.presetChipText}>Full Due (₹{totalDue.toLocaleString()})</Text>
-              </TouchableOpacity>
-            )}
-            {nonGstDue > 0 && (
-              <TouchableOpacity
-                style={styles.presetChip}
-                onPress={() => {
-                  setBillType('NON_GST');
-                  setAmount(nonGstDue.toString());
-                }}
-              >
-                <Text style={styles.presetChipText}>Rough (₹{nonGstDue.toLocaleString()})</Text>
-              </TouchableOpacity>
-            )}
-            {gstDue > 0 && (
-              <TouchableOpacity
-                style={styles.presetChip}
-                onPress={() => {
-                  setBillType('GST');
-                  setAmount(gstDue.toString());
-                }}
-              >
-                <Text style={styles.presetChipText}>GST (₹{gstDue.toLocaleString()})</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity
