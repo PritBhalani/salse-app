@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { SafeAreaView, StatusBar, StyleSheet, View, Platform, ActivityIndicator } from 'react-native';
+import React, { useState, useEffect, useRef } from 'react';
+import { SafeAreaView, StatusBar, StyleSheet, View, Platform, ActivityIndicator, Alert, AppState } from 'react-native';
+import * as Updates from 'expo-updates';
 import { setAuthToken, setDeviceId } from './src/config/api';
 import { getUserSession, clearUserSession, getOrCreateInstallDeviceId } from './src/utils/offlineSync';
 import { registerForPushNotificationsAsync, unregisterPushTokenAsync } from './src/utils/pushNotifications';
@@ -18,6 +19,46 @@ export default function App() {
   const [currentScreen, setCurrentScreen] = useState('TODAY_BEAT');
   const [selectedShop, setSelectedShop] = useState(null);
   const [initializingSession, setInitializingSession] = useState(true);
+  const otaCheckingRef = useRef(false);
+  const otaPromptedRef = useRef(false);
+
+  // Silent background OTA check for EAS Updates (no Play Store needed)
+  useEffect(() => {
+    if (__DEV__ || Platform.OS === 'web' || !Updates.isEnabled) return;
+
+    const checkForOtaUpdate = async () => {
+      if (otaCheckingRef.current || otaPromptedRef.current) return;
+      otaCheckingRef.current = true;
+      try {
+        const result = await Updates.checkForUpdateAsync();
+        if (result.isAvailable) {
+          await Updates.fetchUpdateAsync();
+          otaPromptedRef.current = true;
+          Alert.alert(
+            'App Update Ready',
+            'A new update has been downloaded. Restart the app now to apply the latest changes.',
+            [
+              { text: 'Later', style: 'cancel' },
+              {
+                text: 'Restart Now',
+                onPress: () => Updates.reloadAsync().catch(() => {}),
+              },
+            ]
+          );
+        }
+      } catch {
+        // Offline or dev build without manifest — ignore silently
+      } finally {
+        otaCheckingRef.current = false;
+      }
+    };
+
+    checkForOtaUpdate();
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') checkForOtaUpdate();
+    });
+    return () => sub.remove();
+  }, []);
 
   // Restore persistent login session on startup (works with or without internet)
   useEffect(() => {
