@@ -46,8 +46,6 @@ export const shopsAPI = {
   restore: (id) => api.patch(`/shops/${id}/restore`),
   assignSalesman: (shopId, salesmanId, action) =>
     api.patch(`/shops/${shopId}/salesman-assignment`, { salesmanId, action }),
-  addPartner: (shopId, data) => api.post(`/shops/${shopId}/partners`, data),
-  removePartner: (shopId, userId) => api.delete(`/shops/${shopId}/partners/${userId}`),
 };
 
 export const routesAPI = {

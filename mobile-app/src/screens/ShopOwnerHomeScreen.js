@@ -1227,7 +1227,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
             <View style={{ flex: 1 }}>
               <Text style={styles.acctShopName}>{shop?.shopName || user?.name || 'Shop Owner'}</Text>
               <Text style={styles.acctOwnerMeta}>
-                Signed in: {user?.name || shop?.ownerName || 'Partner'} ({user?.phone || shop?.phone || ''})
+                {shop?.ownerName ? `${shop.ownerName} • ` : ''}{shop?.phone || user?.phone || ''}
               </Text>
               {shop?.city || shop?.address ? (
                 <Text style={styles.acctAddress} numberOfLines={2}>

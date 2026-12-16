@@ -93,20 +93,6 @@ export const getShopById = async (req, res) => {
       .populate('salesman', 'name phone')
       .sort({ collectedAt: -1 });
 
-    // Fetch all linked owner / partner mobile login accounts for this shop
-    const ownerUsers = await User.find({
-      shopId: shop._id,
-      role: 'SHOP_OWNER',
-      isActive: { $ne: false },
-    }).sort({ createdAt: 1 });
-    const ownerAccounts = ownerUsers.map((u) => ({
-      _id: u._id,
-      name: u.name,
-      phone: u.phone,
-      isActive: u.isActive !== false,
-      createdAt: u.createdAt,
-    }));
-
     // GST stats
     const gstOrders = orders.filter((o) => o.billType === 'GST');
     const nonGstOrders = orders.filter((o) => o.billType === 'NON_GST');
@@ -116,7 +102,6 @@ export const getShopById = async (req, res) => {
     res.json({
       success: true,
       shop,
-      ownerAccounts,
       stats: {
         totalGstOrders: gstOrders.length,
         totalNonGstOrders: nonGstOrders.length,
@@ -131,7 +116,7 @@ export const getShopById = async (req, res) => {
   }
 };
 
-// @desc    Create/Onboard a new shop & generate shop owner (and optional 2nd partner) login credentials
+// @desc    Create/Onboard a new shop & generate shop owner login credentials
 // @route   POST /api/shops
 export const createShop = async (req, res) => {
   try {
@@ -148,17 +133,9 @@ export const createShop = async (req, res) => {
       gstNumber,
       creditLimit,
       ownerPassword,
-      createPartnerLogin,
-      partnerName,
-      partnerPhone,
-      partnerPassword,
     } = req.body;
 
-    const primaryPhone = String(phone || '').trim();
-    const rawPartnerPhone = String(partnerPhone || (createPartnerLogin ? altPhone : '') || '').trim();
-    const finalAltPhone = String(altPhone || rawPartnerPhone || '').trim();
-
-    const existingShop = await Shop.findOne({ phone: primaryPhone });
+    const existingShop = await Shop.findOne({ phone });
     if (existingShop) {
       return res.status(400).json({
         success: false,
@@ -166,21 +143,11 @@ export const createShop = async (req, res) => {
       });
     }
 
-    if (rawPartnerPhone && rawPartnerPhone !== primaryPhone) {
-      const existingPartnerUser = await User.findOne({ phone: rawPartnerPhone });
-      if (existingPartnerUser) {
-        return res.status(400).json({
-          success: false,
-          message: `Partner phone ${rawPartnerPhone} is already registered to another account`,
-        });
-      }
-    }
-
     const shop = await Shop.create({
       shopName,
       ownerName,
-      phone: primaryPhone,
-      altPhone: finalAltPhone || undefined,
+      phone,
+      altPhone,
       city,
       address,
       location: {
@@ -194,50 +161,29 @@ export const createShop = async (req, res) => {
       isActive: true,
     });
 
-    // Auto-create primary Shop Owner user account so they can log in via mobile app
-    const initialPassword = ownerPassword || primaryPhone.slice(-6); // default last 6 digits of phone
-    const existingUser = await User.findOne({ phone: primaryPhone });
+    // Auto-create Shop Owner user account so they can log in via mobile app
+    const initialPassword = ownerPassword || phone.slice(-6); // default last 6 digits of phone
+    const existingUser = await User.findOne({ phone });
 
     if (!existingUser) {
       await User.create({
         name: ownerName,
-        phone: primaryPhone,
+        phone,
         password: initialPassword,
         role: 'SHOP_OWNER',
         shopId: shop._id,
         isActive: true,
       });
-    }
-
-    // Create optional 2nd partner login linked to the exact same shopId
-    let partnerCredentials = null;
-    if (rawPartnerPhone && rawPartnerPhone !== primaryPhone) {
-      const pName = String(partnerName || '').trim() || `${ownerName} (Partner)`;
-      const pPassword = String(partnerPassword || '').trim() || initialPassword;
-      await User.create({
-        name: pName,
-        phone: rawPartnerPhone,
-        password: pPassword,
-        role: 'SHOP_OWNER',
-        shopId: shop._id,
-        isActive: true,
-      });
-      partnerCredentials = {
-        name: pName,
-        phone: rawPartnerPhone,
-        password: pPassword,
-      };
     }
 
     res.status(201).json({
       success: true,
       shop,
       credentials: {
-        phone: primaryPhone,
+        phone,
         password: initialPassword,
         note: 'Share these credentials with the shop owner for their mobile app login.',
       },
-      partnerCredentials,
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -372,134 +318,6 @@ export const updateSalesmanAssignment = async (req, res) => {
         ? `${salesman.name} assigned to ${shop.shopName}`
         : `${salesman.name} removed from ${shop.shopName}`,
       shop: updatedShop,
-    });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-};
-
-// @desc    Add an additional Shop Owner / Partner mobile login for an existing shop
-// @route   POST /api/shops/:id/partners
-export const addShopPartner = async (req, res) => {
-  try {
-    const shop = await Shop.findById(req.params.id);
-    if (!shop || shop.isActive === false) {
-      return res.status(404).json({ success: false, message: 'Shop not found' });
-    }
-
-    const cleanPhone = String(req.body?.phone || '').trim();
-    const cleanName = String(req.body?.name || '').trim() || `${shop.ownerName} (Partner)`;
-    const resolvedPassword = String(req.body?.password || '').trim() || cleanPhone.slice(-6);
-
-    if (!cleanPhone || cleanPhone.length < 6) {
-      return res.status(400).json({ success: false, message: 'Valid partner phone number is required' });
-    }
-
-    const existing = await User.findOne({ phone: cleanPhone });
-    let partnerUser = null;
-
-    if (existing) {
-      const sameShop = existing.shopId && existing.shopId.toString() === shop._id.toString();
-      if (existing.isActive !== false || !sameShop) {
-        return res.status(400).json({
-          success: false,
-          message: `Phone ${cleanPhone} is already registered to another account`,
-        });
-      }
-      // Reactivate archived partner of this exact shop
-      existing.name = cleanName;
-      existing.password = resolvedPassword;
-      existing.role = 'SHOP_OWNER';
-      existing.isActive = true;
-      existing.deletedAt = null;
-      existing.deletedBy = null;
-      await existing.save();
-      partnerUser = existing;
-    } else {
-      partnerUser = await User.create({
-        name: cleanName,
-        phone: cleanPhone,
-        password: resolvedPassword,
-        role: 'SHOP_OWNER',
-        shopId: shop._id,
-        isActive: true,
-      });
-    }
-
-    if (!shop.altPhone) {
-      shop.altPhone = cleanPhone;
-      await shop.save();
-    }
-
-    const allOwners = await User.find({
-      shopId: shop._id,
-      role: 'SHOP_OWNER',
-      isActive: { $ne: false },
-    }).sort({ createdAt: 1 });
-
-    res.status(201).json({
-      success: true,
-      message: `Partner login created for ${cleanName}`,
-      partner: { _id: partnerUser._id, name: partnerUser.name, phone: partnerUser.phone },
-      credentials: { name: cleanName, phone: cleanPhone, password: resolvedPassword },
-      ownerAccounts: allOwners.map((u) => ({
-        _id: u._id,
-        name: u.name,
-        phone: u.phone,
-        isActive: u.isActive !== false,
-        createdAt: u.createdAt,
-      })),
-    });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-};
-
-// @desc    Remove/deactivate a secondary Partner login from a shop
-// @route   DELETE /api/shops/:id/partners/:userId
-export const removeShopPartner = async (req, res) => {
-  try {
-    const shop = await Shop.findById(req.params.id);
-    if (!shop) {
-      return res.status(404).json({ success: false, message: 'Shop not found' });
-    }
-
-    const activeOwners = await User.find({
-      shopId: shop._id,
-      role: 'SHOP_OWNER',
-      isActive: { $ne: false },
-    }).sort({ createdAt: 1 });
-
-    const target = activeOwners.find((u) => u._id.toString() === req.params.userId);
-    if (!target) {
-      return res.status(404).json({ success: false, message: 'Partner login not found for this shop' });
-    }
-    if (activeOwners.length <= 1) {
-      return res.status(400).json({
-        success: false,
-        message: 'Cannot remove the only active login account for this shop',
-      });
-    }
-
-    target.isActive = false;
-    target.deletedAt = new Date();
-    target.deletedBy = req.user?._id || null;
-    await target.save();
-
-    const remaining = activeOwners
-      .filter((u) => u._id.toString() !== req.params.userId)
-      .map((u) => ({
-        _id: u._id,
-        name: u.name,
-        phone: u.phone,
-        isActive: true,
-        createdAt: u.createdAt,
-      }));
-
-    res.json({
-      success: true,
-      message: `Removed partner login ${target.name} (${target.phone})`,
-      ownerAccounts: remaining,
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
