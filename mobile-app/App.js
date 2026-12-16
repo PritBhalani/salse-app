@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { SafeAreaView, StatusBar, StyleSheet, View, Platform, ActivityIndicator, Alert, AppState } from 'react-native';
+import { StatusBar, StyleSheet, View, Platform, ActivityIndicator, Alert, AppState } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
 import { setAuthToken, setDeviceId } from './src/config/api';
 import { getUserSession, clearUserSession, getOrCreateInstallDeviceId } from './src/utils/offlineSync';
@@ -113,25 +114,30 @@ export default function App() {
 
   if (initializingSession) {
     return (
-      <SafeAreaView style={[styles.safeArea, { alignItems: 'center', justifyContent: 'center' }]}>
-        <StatusBar barStyle="light-content" backgroundColor="#090d16" />
-        <ActivityIndicator size="large" color="#0284c7" />
-      </SafeAreaView>
+      <SafeAreaProvider>
+        <SafeAreaView style={[styles.safeArea, { alignItems: 'center', justifyContent: 'center' }]} edges={['top', 'bottom', 'left', 'right']}>
+          <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+          <ActivityIndicator size="large" color="#0284c7" />
+        </SafeAreaView>
+      </SafeAreaProvider>
     );
   }
 
   if (!currentUser) {
     return (
-      <SafeAreaView style={styles.safeArea}>
-        <StatusBar barStyle="light-content" backgroundColor="#090d16" />
-        <LoginScreen onLoginSuccess={handleLoginSuccess} />
-      </SafeAreaView>
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
+          <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+          <LoginScreen onLoginSuccess={handleLoginSuccess} />
+        </SafeAreaView>
+      </SafeAreaProvider>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
+        <StatusBar barStyle="light-content" backgroundColor="#090d16" />
 
       {currentUser.role === 'SHOP_OWNER' ? (
         <ShopOwnerHomeScreen user={currentUser} onLogout={handleLogout} />
@@ -182,7 +188,8 @@ export default function App() {
           )}
         </View>
       )}
-    </SafeAreaView>
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
@@ -190,7 +197,6 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#090d16',
-    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight || 0 : 0,
   },
   screenContainer: {
     flex: 1,

@@ -21,6 +21,9 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
   const [activeTab, setActiveTab] = useState('ORDERS'); // 'ORDERS' or 'PAYMENTS'
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [partnerModalVisible, setPartnerModalVisible] = useState(false);
+  const [savingPartner, setSavingPartner] = useState(false);
+  const [partnerForm, setPartnerForm] = useState({ name: '', phone: '', password: '' });
 
   // Edit form state
   const [editForm, setEditForm] = useState({
@@ -59,6 +62,7 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
   }, [shop._id]);
 
   const currentShop = shopData?.shop || shop;
+  const ownerAccounts = shopData?.ownerAccounts || [];
   const orders = shopData?.orders || [];
   const payments = shopData?.payments || [];
   const totalDue = (currentShop.gstBalance || 0) + (currentShop.nonGstBalance || 0);
@@ -168,6 +172,35 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
     const recipient = cleanPhone?.length === 10 ? '91' + cleanPhone : cleanPhone;
     const msg = `*SHIVAM MARKETING - WHOLESALE ACCOUNT STATEMENT*\n------------------------------\n🏪 *Shop:* ${currentShop.shopName}\n👤 *Owner:* ${currentShop.ownerName}\n💰 *Total Outstanding Due:* ₹${totalDue.toLocaleString()}\n------------------------------\nPlease clear outstanding balance for uninterrupted dispatch deliveries. Thank you!`;
     Linking.openURL(`https://wa.me/${recipient}?text=${encodeURIComponent(msg)}`);
+  };
+
+  const handleAddPartner = async () => {
+    const cleanPhone = partnerForm.phone.trim();
+    if (!cleanPhone || cleanPhone.length < 6) {
+      Alert.alert('Valid Phone Required', 'Enter partner mobile phone number (at least 6 digits).');
+      return;
+    }
+    setSavingPartner(true);
+    try {
+      const res = await mobileAPI.post(`/shops/${currentShop._id}/partners`, {
+        name: partnerForm.name.trim() || `${currentShop.ownerName} (Partner)`,
+        phone: cleanPhone,
+        password: partnerForm.password.trim() || undefined,
+      });
+      if (res.data?.success) {
+        setPartnerModalVisible(false);
+        setPartnerForm({ name: '', phone: '', password: '' });
+        fetchShopDetails();
+        Alert.alert(
+          'Partner Login Created! 👥',
+          `Login ID: ${res.data.credentials?.phone}\nPassword: ${res.data.credentials?.password}\n\nShare these details with the second partner to sign in on the same shop.`
+        );
+      }
+    } catch (err) {
+      Alert.alert('Could Not Add Partner', err.response?.data?.message || 'Error creating partner login');
+    } finally {
+      setSavingPartner(false);
+    }
   };
 
   return (
@@ -286,6 +319,32 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
           }}>
             <Text style={styles.contactPillText}>🗺️ Maps</Text>
           </TouchableOpacity>
+        </View>
+
+        {/* Partner / Owner App Logins */}
+        <View style={styles.partnerBox}>
+          <View style={styles.partnerHeaderRow}>
+            <Text style={styles.partnerBoxTitle}>
+              👥 Partner App Logins ({ownerAccounts.length || 1})
+            </Text>
+            <TouchableOpacity
+              style={styles.addPartnerBtn}
+              onPress={() => setPartnerModalVisible(true)}
+            >
+              <Text style={styles.addPartnerBtnText}>+ Add Partner</Text>
+            </TouchableOpacity>
+          </View>
+          {ownerAccounts.length > 0 ? (
+            ownerAccounts.map((acc) => (
+              <Text key={acc._id} style={styles.partnerItemText}>
+                • {acc.name}: <Text style={{ color: '#38bdf8' }}>{acc.phone}</Text>
+              </Text>
+            ))
+          ) : (
+            <Text style={styles.partnerItemText}>
+              • {currentShop.ownerName}: <Text style={{ color: '#38bdf8' }}>{currentShop.phone}</Text>
+            </Text>
+          )}
         </View>
 
         {/* Tabs: Orders vs Receipts */}
@@ -539,6 +598,73 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
                   <ActivityIndicator color="#ffffff" size="small" />
                 ) : (
                   <Text style={styles.modalSaveText}>Save Changes</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Add Partner Login Modal */}
+      <Modal visible={partnerModalVisible} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Add Partner App Login</Text>
+              <TouchableOpacity onPress={() => setPartnerModalVisible(false)}>
+                <Text style={styles.modalClose}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={{ color: '#94a3b8', fontSize: 12, marginBottom: 12 }}>
+              Create a separate mobile login for a 2nd partner of {currentShop.shopName}. Both partners share the same orders and shop balance.
+            </Text>
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>Partner Name</Text>
+              <TextInput
+                style={styles.modalInput}
+                placeholder="e.g. Sureshbhai (Partner)"
+                placeholderTextColor="#64748b"
+                value={partnerForm.name}
+                onChangeText={(v) => setPartnerForm({ ...partnerForm, name: v })}
+              />
+            </View>
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>Partner Phone Number (Login ID) *</Text>
+              <TextInput
+                style={styles.modalInput}
+                keyboardType="phone-pad"
+                placeholder="10-digit phone"
+                placeholderTextColor="#64748b"
+                value={partnerForm.phone}
+                onChangeText={(v) => setPartnerForm({ ...partnerForm, phone: v })}
+              />
+            </View>
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>Password (Optional — default last 6 digits)</Text>
+              <TextInput
+                style={styles.modalInput}
+                placeholder="Leave blank for last 6 digits"
+                placeholderTextColor="#64748b"
+                value={partnerForm.password}
+                onChangeText={(v) => setPartnerForm({ ...partnerForm, password: v })}
+              />
+            </View>
+            <View style={styles.modalFooter}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setPartnerModalVisible(false)}
+              >
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalSaveBtn}
+                onPress={handleAddPartner}
+                disabled={savingPartner}
+              >
+                {savingPartner ? (
+                  <ActivityIndicator color="#ffffff" size="small" />
+                ) : (
+                  <Text style={styles.modalSaveText}>Create Partner Login</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -1104,5 +1230,42 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 12,
     fontWeight: 'bold',
+  },
+  partnerBox: {
+    backgroundColor: '#0f172a',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#1e293b',
+    padding: 12,
+    marginBottom: 12,
+  },
+  partnerHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  partnerBoxTitle: {
+    color: '#e2e8f0',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  addPartnerBtn: {
+    backgroundColor: 'rgba(14, 165, 233, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.45)',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  addPartnerBtnText: {
+    color: '#38bdf8',
+    fontSize: 11,
+    fontWeight: 'bold',
+  },
+  partnerItemText: {
+    color: '#cbd5e1',
+    fontSize: 12,
+    marginTop: 2,
   },
 });

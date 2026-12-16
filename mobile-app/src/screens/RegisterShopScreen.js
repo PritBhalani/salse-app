@@ -17,6 +17,8 @@ export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
   const [ownerName, setOwnerName] = useState('');
   const [phone, setPhone] = useState('');
   const [altPhone, setAltPhone] = useState('');
+  const [createPartnerLogin, setCreatePartnerLogin] = useState(false);
+  const [partnerName, setPartnerName] = useState('');
   const [city, setCity] = useState('Morbi');
   const [address, setAddress] = useState('');
   const [gstNumber, setGstNumber] = useState('');
@@ -44,6 +46,8 @@ export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
         ownerName,
         phone,
         altPhone: altPhone || undefined,
+        createPartnerLogin: Boolean(createPartnerLogin && altPhone.trim()),
+        partnerName: partnerName.trim() || undefined,
         city,
         address,
         latitude: currentCoords.latitude,
@@ -54,15 +58,21 @@ export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
       });
 
       if (res.data.success) {
-        setCreatedCredentials(res.data.credentials || {
+        const creds = res.data.credentials || {
           phone,
           password: ownerPassword || 'shop123',
           shopName,
           ownerName,
-        });
+        };
+        if (res.data.partnerCredentials) {
+          creds.partnerCredentials = res.data.partnerCredentials;
+        }
+        setCreatedCredentials(creds);
         Alert.alert(
           'Shop Enrolled! 🎉',
-          `Shop registered. Credentials created for ${ownerName}.`
+          res.data.partnerCredentials
+            ? `Shop registered with 2 partner logins (${creds.phone} & ${res.data.partnerCredentials.phone}).`
+            : `Shop registered. Credentials created for ${ownerName}.`
         );
       }
     } catch (err) {
@@ -76,7 +86,10 @@ export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
     if (!createdCredentials) return;
     const cleanPhone = phone.replace(/[^0-9]/g, '');
     const recipient = cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone;
-    const msg = `*SHIVAM MARKETING - DIGITAL PORTAL ONBOARDING*\n------------------------------\nNamaste ${ownerName} ji,\nYour retail firm *${shopName}* is now registered on the Shivam Wholesale digital portal.\n\n📱 *Your Mobile Login User ID:* ${createdCredentials.phone}\n🔑 *Your Mobile Login Password:* ${createdCredentials.password}\n\n*App Features Available for You:*\n✓ 🛍️ Browse full visual catalog & 1-click restock\n✓ 🚚 Live delivery dispatch tracking\n✓ 📑 Statement & GST tax ledgers\n------------------------------\nWelcome aboard!`;
+    const partnerLine = createdCredentials.partnerCredentials
+      ? `\n\n👥 *Partner 2 Login (${createdCredentials.partnerCredentials.name}):*\n📱 User ID: ${createdCredentials.partnerCredentials.phone}\n🔑 Password: ${createdCredentials.partnerCredentials.password}`
+      : '';
+    const msg = `*SHIVAM MARKETING - DIGITAL PORTAL ONBOARDING*\n------------------------------\nNamaste ${ownerName} ji,\nYour retail firm *${shopName}* is now registered on the Shivam Wholesale digital portal.\n\n📱 *Your Mobile Login User ID:* ${createdCredentials.phone}\n🔑 *Your Mobile Login Password:* ${createdCredentials.password}${partnerLine}\n\n*App Features Available for You:*\n✓ 🛍️ Browse full visual catalog & 1-click restock\n✓ 📦 Live order history & invoice details\n✓ 📑 Account statement & ledger\n------------------------------\nWelcome aboard!`;
     Linking.openURL(`https://wa.me/${recipient}?text=${encodeURIComponent(msg)}`);
   };
 
@@ -115,6 +128,20 @@ export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
                 <Text style={styles.credLabel}>Login Password:</Text>
                 <Text style={styles.credValue}>{createdCredentials.password}</Text>
               </View>
+              {createdCredentials.partnerCredentials && (
+                <>
+                  <View style={styles.credDivider} />
+                  <View style={styles.credRow}>
+                    <Text style={styles.credLabel}>Partner 2 ID:</Text>
+                    <Text style={styles.credValue}>{createdCredentials.partnerCredentials.phone}</Text>
+                  </View>
+                  <View style={styles.credDivider} />
+                  <View style={styles.credRow}>
+                    <Text style={styles.credLabel}>Partner 2 Pass:</Text>
+                    <Text style={styles.credValue}>{createdCredentials.partnerCredentials.password}</Text>
+                  </View>
+                </>
+              )}
             </View>
 
             <TouchableOpacity style={styles.whatsappBtn} onPress={handleShareWhatsApp}>
@@ -173,7 +200,7 @@ export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Alternate Phone / Counter Number</Text>
+              <Text style={styles.label}>Partner 2 / Alternate Phone Number</Text>
               <TextInput
                 style={styles.input}
                 placeholder="e.g. 98980XXXXX"
@@ -182,6 +209,34 @@ export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
                 value={altPhone}
                 onChangeText={setAltPhone}
               />
+              {altPhone.trim().length >= 6 && (
+                <TouchableOpacity
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    marginTop: 8,
+                    padding: 10,
+                    borderRadius: 10,
+                    backgroundColor: createPartnerLogin ? 'rgba(14, 165, 233, 0.16)' : '#0f172a',
+                    borderWidth: 1,
+                    borderColor: createPartnerLogin ? '#38bdf8' : '#334155',
+                  }}
+                  onPress={() => setCreatePartnerLogin((v) => !v)}
+                >
+                  <Text style={{ color: '#e2e8f0', fontSize: 12, fontWeight: '600' }}>
+                    {createPartnerLogin ? '☑' : '☐'} Also create separate mobile login for Partner 2
+                  </Text>
+                </TouchableOpacity>
+              )}
+              {createPartnerLogin && altPhone.trim().length >= 6 && (
+                <TextInput
+                  style={[styles.input, { marginTop: 8 }]}
+                  placeholder="Partner 2 Name (Optional)"
+                  placeholderTextColor="#64748b"
+                  value={partnerName}
+                  onChangeText={setPartnerName}
+                />
+              )}
             </View>
 
             <View style={styles.row}>

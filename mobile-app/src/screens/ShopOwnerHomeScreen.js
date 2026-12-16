@@ -18,6 +18,7 @@ import {
 import { io } from 'socket.io-client';
 import * as Notifications from 'expo-notifications';
 import { BASE_URL, mobileAPI } from '../config/api';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getLocalCatalog, getUserSession, saveLocalCatalog } from '../utils/offlineSync';
 import { getSavedLanguage, LANGUAGES, saveLanguage, SHOP_STRINGS } from '../utils/shopTranslations';
 import { getMergedFilterOptions, matchesNormalizedField } from '../utils/catalogFilter';
@@ -192,6 +193,7 @@ const RetailerProductCard = React.memo(
 );
 
 export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
+  const insets = useSafeAreaInsets();
   const [shop, setShop] = useState(null);
   const [orders, setOrders] = useState([]);
   const [payments, setPayments] = useState([]);
@@ -1225,7 +1227,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
             <View style={{ flex: 1 }}>
               <Text style={styles.acctShopName}>{shop?.shopName || user?.name || 'Shop Owner'}</Text>
               <Text style={styles.acctOwnerMeta}>
-                {shop?.ownerName ? `${shop.ownerName} • ` : ''}{shop?.phone || user?.phone || ''}
+                Signed in: {user?.name || shop?.ownerName || 'Partner'} ({user?.phone || shop?.phone || ''})
               </Text>
               {shop?.city || shop?.address ? (
                 <Text style={styles.acctAddress} numberOfLines={2}>
@@ -1542,7 +1544,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         onRequestClose={() => setIsNotifModalOpen(false)}
       >
         <View style={styles.notifModalOverlay}>
-          <View style={styles.notifModalCard}>
+          <View style={[styles.notifModalCard, { paddingBottom: Math.max(16, insets.bottom + 12) }]}>
             <View style={styles.notifModalHeader}>
               <View>
                 <Text style={styles.notifModalTitle}>🔔 Updates & Alerts</Text>

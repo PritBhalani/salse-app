@@ -36,6 +36,9 @@ export const ShopsLedgerPage = () => {
   const [expandedOrderIds, setExpandedOrderIds] = useState({});
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [createdCredentials, setCreatedCredentials] = useState(null);
+  const [createdPartnerCredentials, setCreatedPartnerCredentials] = useState(null);
+  const [partnerForm, setPartnerForm] = useState({ name: '', phone: '', password: '' });
+  const [savingPartner, setSavingPartner] = useState(false);
   const [editShopData, setEditShopData] = useState(null);
   const [deleteConfirmShop, setDeleteConfirmShop] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -45,6 +48,9 @@ export const ShopsLedgerPage = () => {
     ownerName: '',
     phone: '',
     altPhone: '',
+    partnerName: '',
+    partnerPhone: '',
+    partnerPassword: '',
     city: 'Morbi',
     address: '',
     latitude: 22.8123,
@@ -164,12 +170,57 @@ export const ShopsLedgerPage = () => {
       const res = await shopsAPI.create(payload);
       if (res.data.success) {
         setCreatedCredentials(res.data.credentials);
+        setCreatedPartnerCredentials(res.data.partnerCredentials || null);
         await fetchShops();
         toast.success(`Shop "${formData.shopName}" registered successfully!`, 'Shop Registered');
       }
     } catch (err) {
       console.error('Error creating shop:', err);
       toast.error(err.response?.data?.message || 'Failed to register shop. Check if phone number already exists.', 'Registration Error');
+    }
+  };
+
+  const handleAddShopPartner = async (e) => {
+    e.preventDefault();
+    if (!selectedShop?._id || !partnerForm.phone.trim()) return;
+    setSavingPartner(true);
+    try {
+      const res = await shopsAPI.addPartner(selectedShop._id, {
+        name: partnerForm.name.trim() || undefined,
+        phone: partnerForm.phone.trim(),
+        password: partnerForm.password.trim() || undefined,
+      });
+      if (res.data.success) {
+        setShopDetailData((prev) => ({
+          ...(prev || {}),
+          ownerAccounts: res.data.ownerAccounts || [],
+        }));
+        setPartnerForm({ name: '', phone: '', password: '' });
+        toast.success(
+          `Partner login added: ${res.data.credentials.phone} (Password: ${res.data.credentials.password})`,
+          'Partner Login Created'
+        );
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to add partner login.', 'Partner Error');
+    } finally {
+      setSavingPartner(false);
+    }
+  };
+
+  const handleRemoveShopPartner = async (userId, partnerName) => {
+    if (!selectedShop?._id || !window.confirm(`Remove mobile login access for partner "${partnerName}"?`)) return;
+    try {
+      const res = await shopsAPI.removePartner(selectedShop._id, userId);
+      if (res.data.success) {
+        setShopDetailData((prev) => ({
+          ...(prev || {}),
+          ownerAccounts: res.data.ownerAccounts || [],
+        }));
+        toast.success(res.data.message || 'Partner login removed', 'Partner Removed');
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not remove partner login.', 'Remove Failed');
     }
   };
 
@@ -429,6 +480,73 @@ export const ShopsLedgerPage = () => {
               </div>
             </div>
 
+            {/* Partner & Owner Login Accounts Card */}
+            <div className="mb-6 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-sky-400">
+                  Shop Owner & Partner App Logins ({(shopDetailData?.ownerAccounts || []).length})
+                </h4>
+                <span className="text-[10px] text-slate-400">All partners share this ledger & orders</span>
+              </div>
+
+              {(shopDetailData?.ownerAccounts || []).length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {shopDetailData.ownerAccounts.map((acc) => (
+                    <div
+                      key={acc._id}
+                      className="flex items-center justify-between bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs"
+                    >
+                      <div>
+                        <div className="font-bold text-white">{acc.name}</div>
+                        <div className="font-mono text-[11px] text-sky-400">{acc.phone}</div>
+                      </div>
+                      {shopDetailData.ownerAccounts.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveShopPartner(acc._id, acc.name)}
+                          className="text-[10px] px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 font-semibold"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <form onSubmit={handleAddShopPartner} className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-800/80 text-xs">
+                <input
+                  type="text"
+                  placeholder="Partner Name (Optional)"
+                  value={partnerForm.name}
+                  onChange={(e) => setPartnerForm({ ...partnerForm, name: e.target.value })}
+                  className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-sky-500"
+                />
+                <input
+                  type="text"
+                  required
+                  placeholder="Partner Phone *"
+                  value={partnerForm.phone}
+                  onChange={(e) => setPartnerForm({ ...partnerForm, phone: e.target.value })}
+                  className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 font-mono focus:outline-none focus:border-sky-500"
+                />
+                <input
+                  type="text"
+                  placeholder="Password (default last 6)"
+                  value={partnerForm.password}
+                  onChange={(e) => setPartnerForm({ ...partnerForm, password: e.target.value })}
+                  className="bg-slate-900 border border-slate-700 text-white rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-sky-500"
+                />
+                <button
+                  type="submit"
+                  disabled={savingPartner}
+                  className="bg-sky-600 hover:bg-sky-500 text-white font-bold rounded-lg px-3 py-1.5 transition-colors disabled:opacity-50"
+                >
+                  {savingPartner ? 'Adding...' : '+ Add Partner'}
+                </button>
+              </form>
+            </div>
+
             {/* Orders & Payments Split Tabs */}
             <div className="space-y-4">
               <div>
@@ -599,11 +717,19 @@ export const ShopsLedgerPage = () => {
                 <div className="bg-slate-950 p-3 rounded-lg font-mono text-xs text-white space-y-1">
                   <div><b>Mobile Login ID:</b> {createdCredentials.phone}</div>
                   <div><b>Password:</b> {createdCredentials.password}</div>
+                  {createdPartnerCredentials && (
+                    <div className="pt-2 mt-2 border-t border-slate-800">
+                      <div className="text-sky-400 font-bold mb-1">Partner 2 ({createdPartnerCredentials.name}):</div>
+                      <div><b>Partner 2 ID:</b> {createdPartnerCredentials.phone}</div>
+                      <div><b>Partner 2 Password:</b> {createdPartnerCredentials.password}</div>
+                    </div>
+                  )}
                 </div>
                 <button
                   onClick={() => {
                     setIsAddModalOpen(false);
                     setCreatedCredentials(null);
+                    setCreatedPartnerCredentials(null);
                   }}
                   className="w-full mt-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow"
                 >
@@ -626,6 +752,29 @@ export const ShopsLedgerPage = () => {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
+                    <label className="block text-slate-300 font-semibold mb-1">Partner 2 Name (Optional):</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Sureshbhai (Partner)"
+                      value={formData.partnerName}
+                      onChange={(e) => setFormData({ ...formData, partnerName: e.target.value })}
+                      className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl p-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">Partner 2 Phone (Optional Login):</label>
+                    <input
+                      type="text"
+                      placeholder="10-digit partner phone"
+                      value={formData.partnerPhone}
+                      onChange={(e) => setFormData({ ...formData, partnerPhone: e.target.value })}
+                      className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl p-2.5 focus:outline-none font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
                     <label className="block text-slate-300 font-semibold mb-1">Owner Name:</label>
                     <input
                       type="text"
@@ -644,6 +793,29 @@ export const ShopsLedgerPage = () => {
                       placeholder="9898012345"
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl p-2.5 focus:outline-none font-mono"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">Partner 2 Name (Optional):</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Sureshbhai (Partner)"
+                      value={formData.partnerName}
+                      onChange={(e) => setFormData({ ...formData, partnerName: e.target.value })}
+                      className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl p-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">Partner 2 Phone (Optional Login):</label>
+                    <input
+                      type="text"
+                      placeholder="10-digit partner phone"
+                      value={formData.partnerPhone}
+                      onChange={(e) => setFormData({ ...formData, partnerPhone: e.target.value })}
                       className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl p-2.5 focus:outline-none font-mono"
                     />
                   </div>
@@ -688,6 +860,29 @@ export const ShopsLedgerPage = () => {
                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                     className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl p-2.5 focus:outline-none"
                   />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">Partner 2 Name (Optional):</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Sureshbhai (Partner)"
+                      value={formData.partnerName}
+                      onChange={(e) => setFormData({ ...formData, partnerName: e.target.value })}
+                      className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl p-2.5 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-300 font-semibold mb-1">Partner 2 Phone (Optional Login):</label>
+                    <input
+                      type="text"
+                      placeholder="10-digit partner phone"
+                      value={formData.partnerPhone}
+                      onChange={(e) => setFormData({ ...formData, partnerPhone: e.target.value })}
+                      className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl p-2.5 focus:outline-none font-mono"
+                    />
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">

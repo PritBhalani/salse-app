@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { mobileAPI } from '../config/api';
 import { LANGUAGES } from '../utils/shopTranslations';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const formatPhoneForWa = (raw) => {
   const digits = String(raw || '').replace(/[^0-9]/g, '');
@@ -71,6 +72,7 @@ export const CartCheckoutModal = ({
   t,
   onClose,
 }) => {
+  const insets = useSafeAreaInsets();
   const subtotal = cartItems.reduce((s, it) => s + (it.price || 0) * (it.quantity || 0), 0);
   // All product prices already include GST
   const grandTotal = subtotal;
@@ -79,7 +81,7 @@ export const CartCheckoutModal = ({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(20, insets.bottom + 12) }]}>
           <View style={styles.sheetHeader}>
             <View>
               <Text style={styles.sheetTitle}>🛒 {t.cartSummary}</Text>
@@ -203,6 +205,7 @@ export const ProductDetailModal = ({
   onZoomPhoto,
   onClose,
 }) => {
+  const insets = useSafeAreaInsets();
   if (!product) return null;
 
   const hasVars = Boolean(product.hasVariants && product.variants?.length > 0);
@@ -215,7 +218,7 @@ export const ProductDetailModal = ({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(20, insets.bottom + 12) }]}>
           <View style={styles.sheetHeader}>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={styles.sheetTitle} numberOfLines={2}>
@@ -343,6 +346,7 @@ export const OrderDetailModal = ({
   onZoomPhoto,
   onClose,
 }) => {
+  const insets = useSafeAreaInsets();
   if (!order) return null;
 
   const handleShareOrder = () => {
@@ -361,7 +365,7 @@ export const OrderDetailModal = ({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(20, insets.bottom + 12) }]}>
           <View style={styles.sheetHeader}>
             <View>
               <Text style={styles.sheetTitle}>{order.orderNumber}</Text>
@@ -475,6 +479,7 @@ export const ProfileSettingsModal = ({
   t,
   onClose,
 }) => {
+  const insets = useSafeAreaInsets();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [saving, setSaving] = useState(false);
@@ -518,7 +523,7 @@ export const ProfileSettingsModal = ({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(20, insets.bottom + 12) }]}>
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>⚙️ {t.profileTitle}</Text>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -637,6 +642,7 @@ export const ProfileSettingsModal = ({
 // 5. PAYMENT / UPI CONFIRMATION SHARE MODAL
 // =========================================================================
 export const PaymentNotifyModal = ({ visible, shop, totalDue, onClose }) => {
+  const insets = useSafeAreaInsets();
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState('UPI');
   const [refNo, setRefNo] = useState('');
@@ -670,7 +676,7 @@ export const PaymentNotifyModal = ({ visible, shop, totalDue, onClose }) => {
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <View style={styles.sheet}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(20, insets.bottom + 12) }]}>
           <View style={styles.sheetHeader}>
             <View>
               <Text style={styles.sheetTitle}>💳 Notify Payment / UPI</Text>
