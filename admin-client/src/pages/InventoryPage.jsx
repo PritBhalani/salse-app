@@ -26,10 +26,12 @@ import {
   Maximize2,
   ExternalLink,
   FileDown,
+  ArrowUpDown,
 } from 'lucide-react';
 import { productsAPI, uploadAPI, categoriesAPI } from '../services/api';
 import { useToast } from '../context/ToastContext';
 import { CatalogPdfModal } from '../components/CatalogPdfModal';
+import { ReorderCatalogModal } from '../components/ReorderCatalogModal';
 
 export const InventoryPage = () => {
   const { toast } = useToast();
@@ -41,6 +43,7 @@ export const InventoryPage = () => {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editProduct, setEditProduct] = useState(null);
   const [isCatalogPdfOpen, setIsCatalogPdfOpen] = useState(false);
+  const [isReorderOpen, setIsReorderOpen] = useState(false);
 
   // Photo Zoom Lightbox state
   const [zoomPhoto, setZoomPhoto] = useState(null);
@@ -690,6 +693,16 @@ export const InventoryPage = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* Drag & Drop Mobile Order Button */}
+          <button
+            onClick={() => setIsReorderOpen(true)}
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 text-xs font-bold transition-all active:scale-95"
+            title="Drag & drop product and category order for the mobile app"
+          >
+            <ArrowUpDown className="w-4 h-4 text-emerald-400" />
+            <span>Reorder</span>
+          </button>
+
           {/* Export Branded Catalog PDF Button */}
           <button
             onClick={() => setIsCatalogPdfOpen(true)}
@@ -2010,6 +2023,23 @@ export const InventoryPage = () => {
         products={products}
         categoriesList={categoriesList}
         initialCategory={selectedCategory}
+        onNotify={(type, message, title) => {
+          if (toast && typeof toast[type] === 'function') {
+            toast[type](message, title);
+          }
+        }}
+      />
+
+      {/* Drag & Drop Mobile Display Order Manager */}
+      <ReorderCatalogModal
+        isOpen={isReorderOpen}
+        onClose={() => setIsReorderOpen(false)}
+        products={products}
+        categoriesList={categoriesList}
+        initialCategory={selectedCategory}
+        onSaved={async () => {
+          await Promise.all([fetchProducts(), fetchCategories()]);
+        }}
         onNotify={(type, message, title) => {
           if (toast && typeof toast[type] === 'function') {
             toast[type](message, title);

@@ -200,14 +200,17 @@ class QueryBuilder {
       : null;
 
     if (Array.isArray(result) && this.sortFields) {
-      for (const [key, dir] of Object.entries(this.sortFields)) {
-        result.sort((a, b) => {
+      const entries = Object.entries(this.sortFields);
+      result.sort((a, b) => {
+        for (const [key, dir] of entries) {
           const valA = a[key] ?? '';
           const valB = b[key] ?? '';
-          if (dir === -1) return valB > valA ? 1 : valB < valA ? -1 : 0;
-          return valA > valB ? 1 : valA < valB ? -1 : 0;
-        });
-      }
+          if (valA === valB) continue;
+          if (dir === -1) return valB > valA ? 1 : -1;
+          return valA > valB ? 1 : -1;
+        }
+        return 0;
+      });
     }
 
     // Apply population

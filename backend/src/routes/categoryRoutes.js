@@ -4,10 +4,14 @@ import {
   createCategory,
   deleteCategory,
   restoreCategory,
+  reorderCategories,
 } from '../controllers/categoryController.js';
 import { protect, authorize } from '../middleware/auth.js';
 
 const router = express.Router();
+
+// Must come before /:id
+router.put('/reorder', protect, authorize('ADMIN', 'WAREHOUSE'), reorderCategories);
 
 router
   .route('/')

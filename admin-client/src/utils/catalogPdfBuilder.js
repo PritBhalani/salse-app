@@ -356,7 +356,7 @@ const parseSingleSizeValue = (part) => {
   return Number.POSITIVE_INFINITY;
 };
 
-const compareSizeLabels = (a, b) => {
+export const compareSizeLabels = (a, b) => {
   const partsA = String(a || '').split(/\s*[xX×]\s*/);
   const partsB = String(b || '').split(/\s*[xX×]\s*/);
   const len = Math.max(partsA.length, partsB.length);

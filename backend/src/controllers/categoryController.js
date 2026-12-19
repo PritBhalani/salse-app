@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Category } from '../models/Category.js';
 import { Product } from '../models/Product.js';
 
@@ -147,6 +148,56 @@ export const deleteCategory = async (req, res) => {
       success: true,
       message: `Category "${category.name}" archived (soft deleted) successfully`,
       category,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Bulk update manual order for categories (drag-and-drop)
+// @route   PUT /api/categories/reorder
+export const reorderCategories = async (req, res) => {
+  try {
+    const { items } = req.body;
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a non-empty array of { id, order } items.',
+      });
+    }
+
+    const validUpdates = items
+      .map((entry, idx) => {
+        const id = entry?.id || entry?._id;
+        const parsedOrder = Number(entry?.order);
+        return {
+          id: id ? String(id).trim() : '',
+          order: Number.isFinite(parsedOrder) ? Math.round(parsedOrder) : idx,
+        };
+      })
+      .filter((u) => u.id && mongoose.isValidObjectId(u.id));
+
+    if (validUpdates.length === 0) {
+      return res.status(400).json({ success: false, message: 'No valid category IDs found.' });
+    }
+
+    const ops = validUpdates.map((u) => ({
+      updateOne: {
+        filter: { _id: u.id },
+        update: { $set: { order: u.order } },
+      },
+    }));
+    await Category.bulkWrite(ops, { ordered: false });
+
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('catalog:reordered', { categories: true, updatedAt: new Date().toISOString() });
+    }
+
+    res.json({
+      success: true,
+      updatedCount: validUpdates.length,
+      message: `Saved manual order for ${validUpdates.length} category(ies).`,
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

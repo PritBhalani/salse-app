@@ -8,10 +8,14 @@ import {
   addStockToProduct,
   deleteProduct,
   restoreProduct,
+  reorderProducts,
 } from '../controllers/productController.js';
 import { protect, authorize } from '../middleware/auth.js';
 
 const router = express.Router();
+
+// Must come before /:id so Express doesn't treat "reorder" as a product ID
+router.put('/reorder', protect, authorize('ADMIN', 'WAREHOUSE'), reorderProducts);
 
 router
   .route('/')

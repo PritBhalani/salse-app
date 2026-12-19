@@ -29,6 +29,7 @@ const productSchema = new mongoose.Schema({
   description: { type: String, default: '' },
   hasVariants: { type: Boolean, default: false },
   variants: [variantSchema],
+  displayOrder: { type: Number, default: 999999 },
   isActive: { type: Boolean, default: true },
   deletedAt: { type: Date, default: null },
   deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
@@ -39,6 +40,7 @@ productSchema.index(
   { name: 'text', brand: 'text', category: 'text', sku: 'text' },
   { weights: { name: 10, brand: 5, category: 3, sku: 2 }, name: 'ProductTextIndex' }
 );
+productSchema.index({ category: 1, displayOrder: 1, name: 1 });
 productSchema.index({ category: 1, brand: 1 });
 productSchema.index({ basePrice: 1 });
 productSchema.index({ isOutOfStock: 1 });

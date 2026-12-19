@@ -1,4 +1,6 @@
+import mongoose from 'mongoose';
 import { Product } from '../models/Product.js';
+import { Category } from '../models/Category.js';
 import { sendShopOwnerNotification } from '../services/notificationService.js';
 
 // Format image URL so mobile apps (React Native) always receive absolute URLs
@@ -97,21 +99,66 @@ export const getProducts = async (req, res) => {
       ];
     }
 
-    let query = Product.find(filter).sort({ category: 1, name: 1 });
+    let query = Product.find(filter).sort({ category: 1, displayOrder: 1, name: 1 });
 
     if (typeof query.lean === 'function') {
       query = query.lean();
     }
 
+    const products = await query;
+
+    // Fetch manual category ordering (safe fallback if categories collection is unavailable)
+    const categoryOrderMap = new Map();
+    try {
+      if (Category && typeof Category.find === 'function') {
+        let catQuery = Category.find({ isActive: { $ne: false } });
+        if (typeof catQuery.select === 'function') catQuery = catQuery.select('name order');
+        if (typeof catQuery.lean === 'function') catQuery = catQuery.lean();
+        const cats = await catQuery;
+        if (Array.isArray(cats)) {
+          for (const c of cats) {
+            const key = normalizeLabel(c.name).toLowerCase();
+            if (key) {
+              const ord = Number(c.order);
+              categoryOrderMap.set(key, Number.isFinite(ord) ? ord : 999999);
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore category lookup errors and fall back to alphabetical category sorting
+    }
+
+    const getDisplayOrder = (doc) => {
+      const n = Number(doc?.displayOrder);
+      return Number.isFinite(n) && doc?.displayOrder !== null && doc?.displayOrder !== undefined
+        ? n
+        : 999999;
+    };
+    const getCatOrder = (doc) => {
+      const key = normalizeLabel(doc?.category).toLowerCase();
+      return categoryOrderMap.has(key) ? categoryOrderMap.get(key) : 999999;
+    };
+
+    // Deterministic manual order: Category.order -> Category name -> Product.displayOrder -> Product name
+    let sorted = [...products].sort((a, b) => {
+      const catOrdDiff = getCatOrder(a) - getCatOrder(b);
+      if (catOrdDiff !== 0) return catOrdDiff;
+      const catCmp = String(a.category || '').localeCompare(String(b.category || ''));
+      if (catCmp !== 0) return catCmp;
+      const prodOrdDiff = getDisplayOrder(a) - getDisplayOrder(b);
+      if (prodOrdDiff !== 0) return prodOrdDiff;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+
     if (page && limit) {
       const p = Math.max(1, parseInt(page, 10) || 1);
       const l = Math.max(1, parseInt(limit, 10) || 50);
       const skip = (p - 1) * l;
-      query = query.skip(skip).limit(l);
+      sorted = sorted.slice(skip, skip + l);
     }
 
-    const products = await query;
-    const formatted = products.map((p) => formatProductDoc(req, p));
+    const formatted = sorted.map((p) => formatProductDoc(req, p));
     res.json({ success: true, count: formatted.length, products: formatted });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -434,6 +481,69 @@ export const deleteProduct = async (req, res) => {
       success: true,
       message: `Product "${product.name}" archived (soft deleted) successfully`,
       product,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Bulk update manual display order for products (drag-and-drop)
+// @route   PUT /api/products/reorder
+export const reorderProducts = async (req, res) => {
+  try {
+    const { items } = req.body;
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a non-empty array of { id, displayOrder } items.',
+      });
+    }
+
+    const validUpdates = items
+      .map((entry, idx) => {
+        const id = entry?.id || entry?._id;
+        const parsedOrder = Number(entry?.displayOrder);
+        return {
+          id: id ? String(id).trim() : '',
+          displayOrder: Number.isFinite(parsedOrder) ? Math.round(parsedOrder) : idx + 1,
+        };
+      })
+      .filter((u) => {
+        if (!u.id) return false;
+        if (process.env.MONGODB_URI && !mongoose.isValidObjectId(u.id)) return false;
+        return true;
+      });
+
+    if (validUpdates.length === 0) {
+      return res.status(400).json({ success: false, message: 'No valid product IDs found.' });
+    }
+
+    if (typeof Product.bulkWrite === 'function') {
+      const ops = validUpdates.map((u) => ({
+        updateOne: {
+          filter: { _id: u.id },
+          update: { $set: { displayOrder: u.displayOrder } },
+        },
+      }));
+      await Product.bulkWrite(ops, { ordered: false });
+    } else {
+      await Promise.all(
+        validUpdates.map((u) =>
+          Product.findByIdAndUpdate(u.id, { displayOrder: u.displayOrder }, { new: true })
+        )
+      );
+    }
+
+    // Notify connected clients that catalog order changed (optional real-time refresh)
+    const io = req.app.get('io');
+    if (io) {
+      io.emit('catalog:reordered', { count: validUpdates.length, updatedAt: new Date().toISOString() });
+    }
+
+    res.json({
+      success: true,
+      updatedCount: validUpdates.length,
+      message: `Saved manual order for ${validUpdates.length} product(s).`,
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
