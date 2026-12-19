@@ -51,7 +51,8 @@ export const CatalogPdfModal = ({
   const [activeTab, setActiveTab] = useState('BRAND'); // BRAND | WATERMARK | LAYOUT | PRODUCTS
   const [settings, setSettings] = useState(loadSavedSettings);
   const [selectedCategories, setSelectedCategories] = useState(null); // null => ALL
-  const [selectedBrand, setSelectedBrand] = useState('ALL');
+  const [selectedBrands, setSelectedBrands] = useState(null); // null => ALL enabled
+  const [brandSearch, setBrandSearch] = useState('');
   const [productSearch, setProductSearch] = useState('');
   const [previewPageIndex, setPreviewPageIndex] = useState(0);
   const [zoom, setZoom] = useState(0.62);
@@ -118,22 +119,38 @@ export const CatalogPdfModal = ({
     const map = new Map();
     products.forEach((p) => {
       if (p.isActive === false) return;
-      const label = String(p.brand || '').trim();
-      if (!label) return;
-      const key = normalizeKey(label);
-      if (!map.has(key)) map.set(key, label);
+      const raw = String(p.brand || '').trim();
+      const key = normalizeKey(raw) || '__unbranded__';
+      const label = raw || 'Unbranded';
+      if (!map.has(key)) map.set(key, { key, name: label, count: 0 });
+      map.get(key).count += 1;
     });
-    return Array.from(map.values()).sort((a, b) => a.localeCompare(b));
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.key === '__unbranded__') return 1;
+      if (b.key === '__unbranded__') return -1;
+      return a.name.localeCompare(b.name);
+    });
   }, [products]);
+
+  const filteredBrandList = useMemo(() => {
+    const q = normalizeKey(brandSearch);
+    if (!q) return allBrands;
+    return allBrands.filter((b) => normalizeKey(b.name).includes(q));
+  }, [allBrands, brandSearch]);
+
+  const enabledBrandCount = useMemo(() => {
+    if (selectedBrands === null) return allBrands.length;
+    return allBrands.filter((b) => selectedBrands.includes(b.key)).length;
+  }, [allBrands, selectedBrands]);
 
   const catalogProducts = useMemo(
     () =>
       prepareCatalogProducts(products, settings, {
         selectedCategories,
-        selectedBrand,
+        selectedBrands,
         searchQuery: productSearch,
       }),
-    [products, settings, selectedCategories, selectedBrand, productSearch]
+    [products, settings, selectedCategories, selectedBrands, productSearch]
   );
 
   const pagination = useMemo(
@@ -186,6 +203,24 @@ export const CatalogPdfModal = ({
     }
   };
 
+  const toggleBrand = (brandKey) => {
+    if (selectedBrands === null) {
+      // Switching from ALL enabled to all except clicked
+      setSelectedBrands(allBrands.map((b) => b.key).filter((k) => k !== brandKey));
+      return;
+    }
+    if (selectedBrands.includes(brandKey)) {
+      setSelectedBrands(selectedBrands.filter((k) => k !== brandKey));
+    } else {
+      const next = [...selectedBrands, brandKey];
+      if (next.length >= allBrands.length) {
+        setSelectedBrands(null);
+      } else {
+        setSelectedBrands(next);
+      }
+    }
+  };
+
   const handleLogoUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -209,7 +244,8 @@ export const CatalogPdfModal = ({
   const handleReset = () => {
     setSettings({ ...DEFAULT_CATALOG_SETTINGS });
     setSelectedCategories(null);
-    setSelectedBrand('ALL');
+    setSelectedBrands(null);
+    setBrandSearch('');
     setProductSearch('');
     setPreviewPageIndex(0);
     onNotify?.('info', 'Catalog settings reset to company defaults.', 'Defaults Restored');
@@ -279,7 +315,12 @@ export const CatalogPdfModal = ({
                 Showing <strong className="text-white">{catalogProducts.length}</strong> of{' '}
                 {products.filter((p) => p.isActive !== false).length} products ·{' '}
                 <strong className="text-sky-400">{effectiveTotalPages}</strong> A4{' '}
-                {effectiveTotalPages === 1 ? 'page' : 'pages'} with logo header & watermark
+                {effectiveTotalPages === 1 ? 'page' : 'pages'}
+                {selectedBrands !== null && enabledBrandCount < allBrands.length && (
+                  <span className="ml-1.5 text-amber-300 font-semibold">
+                    · {enabledBrandCount}/{allBrands.length} brands enabled
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -732,20 +773,95 @@ export const CatalogPdfModal = ({
                     compact
                   />
 
-                  <Field label="Filter by Brand">
-                    <select
-                      value={selectedBrand}
-                      onChange={(e) => setSelectedBrand(e.target.value)}
-                      className={inputCls}
-                    >
-                      <option value="ALL">All Brands ({allBrands.length})</option>
-                      {allBrands.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
+                  {/* Brands Enabled / Disabled Toggle Filter */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[11px] font-bold text-slate-300">
+                        Brands Filter ({enabledBrandCount}/{allBrands.length} Enabled)
+                      </span>
+                      <div className="flex items-center gap-2 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedBrands(null)}
+                          className="text-emerald-400 hover:text-emerald-300 font-bold"
+                        >
+                          Enable All
+                        </button>
+                        <span className="text-slate-600">|</span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedBrands([])}
+                          className="text-rose-400 hover:text-rose-300 font-semibold"
+                        >
+                          Disable All
+                        </button>
+                      </div>
+                    </div>
+
+                    {allBrands.length > 6 && (
+                      <input
+                        type="text"
+                        value={brandSearch}
+                        onChange={(e) => setBrandSearch(e.target.value)}
+                        placeholder="Search brand..."
+                        className={`${inputCls} mb-2 py-1.5`}
+                      />
+                    )}
+
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                      {filteredBrandList.length === 0 ? (
+                        <div className="text-[11px] text-slate-500 text-center py-3 bg-slate-950/50 rounded-xl border border-slate-800">
+                          No brands match "{brandSearch}"
+                        </div>
+                      ) : (
+                        filteredBrandList.map((brand) => {
+                          const enabled =
+                            selectedBrands === null || selectedBrands.includes(brand.key);
+                          return (
+                            <button
+                              key={brand.key}
+                              type="button"
+                              onClick={() => toggleBrand(brand.key)}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border text-left transition-all ${
+                                enabled
+                                  ? 'bg-emerald-500/10 border-emerald-500/40 text-white'
+                                  : 'bg-slate-950/60 border-slate-800 text-slate-500 hover:border-slate-700'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className={`truncate font-semibold text-[11px] ${
+                                    enabled ? 'text-white' : 'line-through text-slate-500'
+                                  }`}
+                                >
+                                  {brand.name}
+                                </span>
+                                <span className="text-[10px] font-bold text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded-full shrink-0">
+                                  {brand.count}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span
+                                  className={`text-[9px] font-extrabold uppercase tracking-wider ${
+                                    enabled ? 'text-emerald-400' : 'text-slate-500'
+                                  }`}
+                                >
+                                  {enabled ? 'ON' : 'OFF'}
+                                </span>
+                                <span
+                                  className={`w-8 h-4 rounded-full p-0.5 transition-colors flex items-center ${
+                                    enabled ? 'bg-emerald-500 justify-end' : 'bg-slate-700 justify-start'
+                                  }`}
+                                >
+                                  <span className="w-3 h-3 rounded-full bg-white shadow" />
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
 
                   <Field label="Search Within Catalog">
                     <input

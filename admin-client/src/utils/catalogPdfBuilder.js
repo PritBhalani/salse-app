@@ -130,7 +130,8 @@ const getEffectiveLogoUrl = (settings) => {
 export const prepareCatalogProducts = (products, settings, filterOptions = {}) => {
   const {
     selectedCategories = null, // Array of normalized category keys, or null for ALL
-    selectedBrand = 'ALL',
+    selectedBrands = null, // Array of normalized brand keys (or '__unbranded__'), or null for ALL
+    selectedBrand = 'ALL', // Legacy single-brand fallback
     searchQuery = '',
   } = filterOptions;
 
@@ -142,7 +143,10 @@ export const prepareCatalogProducts = (products, settings, filterOptions = {}) =
     if (selectedCategories && Array.isArray(selectedCategories)) {
       if (!selectedCategories.includes(normalizeKey(p.category))) return false;
     }
-    if (selectedBrand && selectedBrand !== 'ALL') {
+    if (selectedBrands && Array.isArray(selectedBrands)) {
+      const bKey = normalizeKey(p.brand) || '__unbranded__';
+      if (!selectedBrands.includes(bKey)) return false;
+    } else if (selectedBrand && selectedBrand !== 'ALL') {
       if (normalizeKey(p.brand) !== normalizeKey(selectedBrand)) return false;
     }
     if (q) {
@@ -167,9 +171,11 @@ export const prepareCatalogProducts = (products, settings, filterOptions = {}) =
   return filtered;
 };
 
-// Estimate how much vertical space (in mm) a product card/row needs so nothing clips past the footer.
-const CONTENT_AREA_HEIGHT_MM = 242; // 297 - header(23) - footer(14) - top/bottom padding(18)
-const CATEGORY_BANNER_HEIGHT_MM = 12;
+// Exact A4 usable content area height:
+// 297mm - header(20mm) - accentBar(1.4mm) - footer(12mm) - pageBodyPad(4.5mm + 4mm = 8.5mm) = 255.1mm
+const CONTENT_AREA_HEIGHT_MM = 251; // Keeps clean safety cushion above footer
+const CATEGORY_BANNER_HEIGHT_MM = 12; // ~8.8mm banner + 3mm flex gap
+const GRID_ROW_GAP_MM = 3;
 
 const estimateGridCardRowHeight = (item, layout, settings) => {
   const hasVars =
@@ -177,25 +183,51 @@ const estimateGridCardRowHeight = (item, layout, settings) => {
     item.hasVariants &&
     Array.isArray(item.variants) &&
     item.variants.length > 0;
-  const varCount = hasVars ? Math.min(item.variants.length, 10) : 0;
+  const varCount = hasVars ? Math.min(item.variants.length, 6) : 0;
+  const extraVars = hasVars && item.variants.length > 6;
+  const nameLen = String(item.name || '').trim().length;
+  const hasSku = Boolean(settings.showSku && item.sku);
+  const hasDesc = Boolean(settings.showDescription && item.description);
+  const hasFooter = Boolean(
+    settings.showPrices || settings.showBoxQty
+  );
 
   if (layout === 'GRID_3') {
-    let h = 66; // Base image(35) + title/meta/price(31)
-    if (settings.showDescription && item.description) h += 5;
+    // Image(34mm) + body pad/border(4.6mm)
+    let h = 38.6;
+    // Name: 1 line (~2.8mm) or 2 lines (~5.6mm)
+    h += nameLen > 22 ? 5.6 : 2.8;
+    // SKU
+    if (hasSku) h += 3.3;
+    // Description
+    if (hasDesc) h += String(item.description).length > 36 ? 6.2 : 3.8;
+    // Variant chips (~2 chips per row, max 6 shown)
     if (varCount > 0) {
-      const chipRows = Math.ceil(varCount / 2);
-      h += Math.min(chipRows * 4.5, 16);
+      const chipRows = Math.ceil((varCount + (extraVars ? 1 : 0)) / 2);
+      h += 1 + chipRows * 4.2;
+    }
+    // Footer row (wraps to 2 lines in narrow 3-col cards when price + pills are shown)
+    if (hasFooter) {
+      const pillsCount = (settings.showBoxQty ? 1 : 0) + (settings.showPrices && settings.showGst ? 1 : 0);
+      h += settings.showPrices && pillsCount >= 1 ? 8.6 : 5.4;
     }
     return h;
   }
 
-  // GRID_2
-  let h = 69; // Base image(39) + name/brand/sku/price/meta(30)
-  if (settings.showDescription && item.description) h += 6;
+  // GRID_2: Image(35mm) + body pad/border(4.6mm)
+  let h = 39.6;
+  // Name: 1 line (~3.2mm) or 2 lines (~6.3mm)
+  h += nameLen > 34 ? 6.3 : 3.2;
+  // SKU
+  if (hasSku) h += 3.5;
+  // Description
+  if (hasDesc) h += String(item.description).length > 52 ? 6.4 : 4.0;
+  // Variant mini-table
   if (varCount > 0) {
-    // Mini table rows (~4.6mm each + header 5mm)
-    h += 5 + Math.min(varCount, 6) * 4.8 + (varCount > 6 ? 4 : 0);
+    h += 5.0 + varCount * 4.2 + (extraVars ? 3.2 : 0);
   }
+  // Footer row (price + box + GST fits on 1 line in 2-col cards)
+  if (hasFooter) h += 6.2;
   return h;
 };
 
@@ -330,8 +362,10 @@ export const paginateCatalog = (products, settings) => {
 
       for (let i = 0; i < segItems.length; i += colCount) {
         const rowItems = segItems.slice(i, i + colCount);
+        const gapBeforeRow = gridBlock.items.length > 0 ? GRID_ROW_GAP_MM : 0;
         const rowMm =
-          Math.max(...rowItems.map((it) => estimateGridCardRowHeight(it, layout, settings))) + 3.5;
+          gapBeforeRow +
+          Math.max(...rowItems.map((it) => estimateGridCardRowHeight(it, layout, settings)));
 
         if (
           gridBlock.items.length > 0 &&
@@ -350,6 +384,11 @@ export const paginateCatalog = (products, settings) => {
           }
           gridBlock = { type: 'GRID', cols: colCount, items: [] };
           currentPage.blocks.push(gridBlock);
+          gridBlock.items.push(...rowItems);
+          currentPage.usedHeight += Math.max(
+            ...rowItems.map((it) => estimateGridCardRowHeight(it, layout, settings))
+          );
+          continue;
         }
 
         gridBlock.items.push(...rowItems);
@@ -1061,8 +1100,8 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
     .page-header {
       position: relative;
       z-index: 2;
-      height: 21mm;
-      padding: 4mm 12mm 3mm;
+      height: 20mm;
+      padding: 3.5mm 10mm 2.5mm;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1151,10 +1190,10 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
       position: relative;
       z-index: 1;
       flex: 1;
-      padding: 6mm 12mm 5mm;
+      padding: 4.5mm 10mm 4mm;
       display: flex;
       flex-direction: column;
-      gap: 3.5mm;
+      gap: 3mm;
       overflow: hidden;
     }
 
@@ -1163,7 +1202,7 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 2mm 3.5mm;
+      padding: 1.8mm 3.5mm;
       background: #f8fafc;
       border: 1px solid var(--border-soft);
       border-left: 3.5px solid var(--brand-primary);
@@ -1198,7 +1237,8 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
     /* Product Grids */
     .product-grid {
       display: grid;
-      gap: 3.5mm;
+      row-gap: 3mm;
+      column-gap: 3.5mm;
       align-items: stretch;
     }
     .product-grid.grid-2 {
@@ -1206,6 +1246,7 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
     }
     .product-grid.grid-3 {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+      column-gap: 3mm;
     }
 
     .product-card {
@@ -1221,7 +1262,7 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
 
     .pc-img-box {
       position: relative;
-      height: 36mm;
+      height: 35mm;
       background: #f8fafc;
       border-bottom: 1px solid var(--border-soft);
       display: flex;
@@ -1231,7 +1272,7 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
       flex-shrink: 0;
     }
     .product-card.cols-3 .pc-img-box {
-      height: 32mm;
+      height: 34mm;
     }
     .pc-img-box img {
       max-width: 100%;
@@ -1265,11 +1306,14 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
     .pc-stock.out { background: #fee2e2; color: #991b1b; }
 
     .pc-body {
-      padding: 2.4mm 2.8mm;
+      padding: 2mm 2.8mm;
       display: flex;
       flex-direction: column;
       flex: 1;
-      gap: 1.2mm;
+      gap: 1mm;
+    }
+    .product-card.cols-3 .pc-body {
+      padding: 2mm 2.3mm;
     }
     .pc-name {
       font-size: 9.8px;
@@ -1472,8 +1516,8 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
     .page-footer {
       position: relative;
       z-index: 2;
-      height: 13mm;
-      padding: 0 12mm;
+      height: 12mm;
+      padding: 0 10mm;
       border-top: 1px solid var(--border-mid);
       background: rgba(255, 255, 255, 0.94);
       display: flex;
