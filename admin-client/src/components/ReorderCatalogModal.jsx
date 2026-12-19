@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
   GripVertical,
@@ -65,6 +65,16 @@ export const ReorderCatalogModal = ({
   // Drag-and-drop visual state
   const [dragIndex, setDragIndex] = useState(null);
   const [dropIndex, setDropIndex] = useState(null);
+  // Flash highlight & auto-scroll after typing a position number
+  const [highlightId, setHighlightId] = useState(null);
+  const rowRefs = useRef({});
+  const highlightTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
 
   // All available categories ordered by Category.order -> name
   const sortedCategoriesSource = useMemo(() => {
@@ -211,13 +221,29 @@ export const ReorderCatalogModal = ({
   };
 
   // Button-based move controls (great for touchpads/long lists)
-  const moveItem = (fromIdx, toIdx) => {
+  const moveItem = (fromIdx, toIdx, itemId = null, shouldScroll = false) => {
+    const listLen = isProductsTab ? orderedProducts.length : orderedCategories.length;
+    const clampedTo = Math.max(0, Math.min(listLen - 1, toIdx));
+    if (fromIdx === clampedTo) return;
     if (isProductsTab) {
-      setOrderedProducts((prev) => moveArrayItem(prev, fromIdx, toIdx));
+      setOrderedProducts((prev) => moveArrayItem(prev, fromIdx, clampedTo));
       setDirtyProducts(true);
     } else {
-      setOrderedCategories((prev) => moveArrayItem(prev, fromIdx, toIdx));
+      setOrderedCategories((prev) => moveArrayItem(prev, fromIdx, clampedTo));
       setDirtyCategories(true);
+    }
+    if (itemId) {
+      setHighlightId(itemId);
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = setTimeout(() => setHighlightId(null), 1600);
+      if (shouldScroll) {
+        setTimeout(() => {
+          const el = rowRefs.current[itemId];
+          if (el && typeof el.scrollIntoView === 'function') {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }, 40);
+      }
     }
   };
 
@@ -321,7 +347,7 @@ export const ReorderCatalogModal = ({
               <span>Drag &amp; Drop Mobile Display Order</span>
             </h2>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Drag rows (or use ↑ ↓ buttons) to set the exact order shown in the Shop Owner &amp; Salesman mobile apps — updates instantly, no APK rebuild needed.
+              Drag rows, type a <strong>#</strong> position number (+ Enter), or use ↑ ↓ buttons to set the exact mobile order — updates instantly, no APK rebuild needed.
             </p>
           </div>
           <button
@@ -438,7 +464,7 @@ export const ReorderCatalogModal = ({
 
               {isSearchActive && (
                 <span className="ml-auto text-[10px] font-semibold text-amber-300">
-                  Clear search to drag &amp; drop
+                  Clear search to drag — number boxes still work!
                 </span>
               )}
             </div>
@@ -460,10 +486,15 @@ export const ReorderCatalogModal = ({
                   : idx;
                 const isDragging = dragIndex === realIdx;
                 const isDropTarget = dropIndex === realIdx && dragIndex !== null && dragIndex !== realIdx;
+                const isHighlighted = highlightId === p._id;
 
                 return (
                   <div
                     key={p._id}
+                    ref={(el) => {
+                      if (el) rowRefs.current[p._id] = el;
+                      else delete rowRefs.current[p._id];
+                    }}
                     draggable={!isSearchActive}
                     onDragStart={(e) => onDragStart(e, realIdx)}
                     onDragOver={(e) => onDragOver(e, realIdx)}
@@ -474,6 +505,8 @@ export const ReorderCatalogModal = ({
                         ? 'opacity-40 bg-sky-900/30 border-sky-500'
                         : isDropTarget
                         ? 'bg-sky-600/15 border-sky-400 ring-1 ring-sky-400'
+                        : isHighlighted
+                        ? 'bg-emerald-500/15 border-emerald-400 ring-1 ring-emerald-400'
                         : 'bg-slate-950/70 border-slate-800 hover:border-slate-600'
                     } ${!isSearchActive ? 'cursor-grab active:cursor-grabbing' : ''}`}
                   >
@@ -484,10 +517,12 @@ export const ReorderCatalogModal = ({
                       }`}
                     />
 
-                    {/* Position Badge */}
-                    <span className="w-8 h-6 rounded-lg bg-slate-800 border border-slate-700 text-sky-400 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">
-                      #{realIdx + 1}
-                    </span>
+                    {/* Editable Position Box */}
+                    <PositionBox
+                      position={realIdx + 1}
+                      max={orderedProducts.length}
+                      onCommit={(newPos) => moveItem(realIdx, newPos - 1, p._id, !isSearchActive)}
+                    />
 
                     {/* Thumbnail */}
                     {p.imageUrl ? (
@@ -562,11 +597,17 @@ export const ReorderCatalogModal = ({
             </div>
           ) : (
             orderedCategories.map((cat, idx) => {
+              const catKey = cat._id || cat.name;
               const isDragging = dragIndex === idx;
               const isDropTarget = dropIndex === idx && dragIndex !== null && dragIndex !== idx;
+              const isHighlighted = highlightId === catKey;
               return (
                 <div
-                  key={cat._id || cat.name}
+                  key={catKey}
+                  ref={(el) => {
+                    if (el) rowRefs.current[catKey] = el;
+                    else delete rowRefs.current[catKey];
+                  }}
                   draggable
                   onDragStart={(e) => onDragStart(e, idx)}
                   onDragOver={(e) => onDragOver(e, idx)}
@@ -577,13 +618,17 @@ export const ReorderCatalogModal = ({
                       ? 'opacity-40 bg-sky-900/30 border-sky-500'
                       : isDropTarget
                       ? 'bg-sky-600/15 border-sky-400 ring-1 ring-sky-400'
+                      : isHighlighted
+                      ? 'bg-emerald-500/15 border-emerald-400 ring-1 ring-emerald-400'
                       : 'bg-slate-950/70 border-slate-800 hover:border-slate-600'
                   }`}
                 >
                   <GripVertical className="w-4 h-4 text-slate-500 shrink-0" />
-                  <span className="w-8 h-6 rounded-lg bg-slate-800 border border-slate-700 text-sky-400 font-mono text-[11px] font-bold flex items-center justify-center shrink-0">
-                    #{idx + 1}
-                  </span>
+                  <PositionBox
+                    position={idx + 1}
+                    max={orderedCategories.length}
+                    onCommit={(newPos) => moveItem(idx, newPos - 1, catKey, true)}
+                  />
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-bold text-white truncate">{cat.name}</div>
                     {cat.description && (
@@ -671,6 +716,73 @@ export const ReorderCatalogModal = ({
           </div>
         </div>
       </div>
+    </div>
+  );
+};
+
+// Editable position number input: type any rank (1..max) and press Enter to jump straight there
+const PositionBox = ({ position, max, onCommit }) => {
+  const [draft, setDraft] = useState(String(position));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setDraft(String(position));
+  }, [position, focused]);
+
+  const commit = () => {
+    setFocused(false);
+    const parsed = parseInt(String(draft || '').trim(), 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      setDraft(String(position));
+      return;
+    }
+    const clamped = Math.max(1, Math.min(max, parsed));
+    setDraft(String(clamped));
+    if (clamped !== position) {
+      onCommit(clamped);
+    }
+  };
+
+  return (
+    <div
+      className={`flex items-center rounded-lg border px-1.5 h-7 shrink-0 transition-colors ${
+        focused
+          ? 'bg-slate-900 border-sky-500 ring-1 ring-sky-500/40'
+          : 'bg-slate-800 border-slate-700 hover:border-sky-500/60'
+      }`}
+      title={`Type position (1–${max}) and press Enter`}
+      onMouseDown={(e) => e.stopPropagation()}
+      onDragStart={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
+      <span className="text-[10px] font-mono text-slate-500 select-none mr-0.5">#</span>
+      <input
+        type="text"
+        inputMode="numeric"
+        value={draft}
+        onFocus={(e) => {
+          setFocused(true);
+          e.target.select();
+        }}
+        onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.currentTarget.blur();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            setDraft(String(position));
+            setFocused(false);
+            e.currentTarget.blur();
+          }
+        }}
+        className="w-8 bg-transparent text-sky-400 font-mono text-[11px] font-bold text-center focus:outline-none"
+        aria-label={`Position number (1 to ${max})`}
+      />
     </div>
   );
 };
