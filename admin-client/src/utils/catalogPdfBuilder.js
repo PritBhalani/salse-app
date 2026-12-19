@@ -1001,6 +1001,24 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
 
   contentPages.forEach((page, idx) => {
     const pageNum = contentStartPageNum + idx;
+    const hasTable = page.blocks.some((b) => b.type === 'TABLE');
+    const gridBlocks = page.blocks.filter((b) => b.type === 'GRID');
+    const totalGridRows = gridBlocks.reduce(
+      (sum, b) => sum + Math.ceil((b.items?.length || 0) / (b.cols || 2)),
+      0
+    );
+    const hasVariantCards = gridBlocks.some((b) =>
+      settings.showVariants &&
+      (b.items || []).some((it) => it.hasVariants && Array.isArray(it.variants) && it.variants.length > 0)
+    );
+    // Stretch grid cards evenly to cover bottom whitespace on full/dense pages (3+ rows or >= 180mm)
+    // Skip forcing equal 1fr rows when cards have variable-height variant tables so nothing clips.
+    const shouldFillPage =
+      !hasTable &&
+      gridBlocks.length > 0 &&
+      !hasVariantCards &&
+      (totalGridRows >= 3 || page.usedHeight >= 180);
+
     const blocksHtml = page.blocks
       .map((block) => {
         if (block.type === 'CATEGORY') {
@@ -1019,8 +1037,12 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
         }
         if (block.type === 'GRID') {
           const isThree = block.cols === 3;
+          const rowCount = Math.max(1, Math.ceil((block.items?.length || 0) / (block.cols || 2)));
+          const fillStyle = shouldFillPage
+            ? `style="flex: ${rowCount} 1 0; min-height: 0; grid-template-rows: repeat(${rowCount}, minmax(0, 1fr));"`
+            : '';
           return `
-            <div class="product-grid ${isThree ? 'grid-3' : 'grid-2'}">
+            <div class="product-grid ${isThree ? 'grid-3' : 'grid-2'} ${shouldFillPage ? 'fill-rows' : ''}" ${fillStyle}>
               ${block.items.map((item) => renderProductCardHtml(item, settings, isThree)).join('')}
             </div>
           `;
@@ -1033,7 +1055,7 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
       <section class="catalog-page">
         ${renderWatermarkHtml(settings, logoUrl)}
         ${renderHeaderHtml(settings, logoUrl, page.primaryCategory)}
-        <main class="page-body">
+        <main class="page-body ${shouldFillPage ? 'fill-grid' : ''}">
           ${blocksHtml}
         </main>
         ${renderFooterHtml(settings, pageNum, totalPages)}
@@ -1395,17 +1417,21 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
       justify-content: center;
       padding: 2mm;
       flex-shrink: 0;
+      overflow: hidden;
     }
     .product-card.cols-3 .pc-img-box {
       height: 34mm;
     }
     .pc-img-box img {
+      position: relative;
+      z-index: 1;
       max-width: 100%;
       max-height: 100%;
       object-fit: contain;
     }
     .pc-brand-badge {
       position: absolute;
+      z-index: 2;
       top: 1.8mm;
       left: 1.8mm;
       background: var(--brand-dark);
@@ -1419,6 +1445,7 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
     }
     .pc-stock {
       position: absolute;
+      z-index: 2;
       top: 1.8mm;
       right: 1.8mm;
       font-size: 6.8px;
@@ -1429,6 +1456,30 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
     }
     .pc-stock.in { background: #dcfce7; color: #166534; }
     .pc-stock.out { background: #fee2e2; color: #991b1b; }
+
+    /* Auto-fill full A4 page height on dense grid pages (zero bottom whitespace) */
+    .page-body.fill-grid .product-grid.fill-rows .product-card {
+      height: 100%;
+      min-height: 0;
+    }
+    .page-body.fill-grid .product-grid.fill-rows .pc-img-box {
+      flex: 1 1 0;
+      height: auto;
+      min-height: 28mm;
+      padding: 0;
+    }
+    .page-body.fill-grid .product-grid.fill-rows .pc-img-box img {
+      position: absolute;
+      inset: 2mm;
+      width: calc(100% - 4mm);
+      height: calc(100% - 4mm);
+      max-width: none;
+      max-height: none;
+      object-fit: contain;
+    }
+    .page-body.fill-grid .product-grid.fill-rows .pc-body {
+      flex: 0 0 auto;
+    }
 
     .pc-body {
       padding: 2mm 2.8mm;
