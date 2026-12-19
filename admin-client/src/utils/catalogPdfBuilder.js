@@ -231,6 +231,241 @@ const estimateGridCardRowHeight = (item, layout, settings) => {
   return h;
 };
 
+// ---------------------------------------------------------------------------
+// Smart Size Extraction & Product Grouping (for GROUPED_PRICE_LIST layout)
+// Recognizes Indian wholesale notations: 0I/0II/0III (=¼/½/¾), ½/¼/¾, 1/2,
+// compound "1'' X 0III''", metric "110mm x 75mm", quotes '', ", trailing sizes.
+// ---------------------------------------------------------------------------
+const QUOTE_CHARS = `(?:''|""|″|′′|[""''′’])`;
+const UNIT_TOKENS = `(?:[iI][nN][cC][hH](?:[eE][sS])?|[mM][mM]|[cC][mM]|[fF][tT]|[mM][tT][rR]|[lL][tT][rR]|[mM][lL]|[kK][gG]|[gG][mM]|[iI][nN])`;
+// Single numeric size atom — careful: Roman I/II/III only matches immediately before a quote or end/x
+const SIZE_ATOM = `(?:\\d+(?:\\s*[-/]\\s*\\d+|\\s+\\d+\\/\\d+|\\.\\d+|[¼½¾⅛⅜⅝⅞]|I{1,3}(?=\\s*(?:${QUOTE_CHARS}|[xX×]|$)))?(?:\\s*${QUOTE_CHARS}|\\s*${UNIT_TOKENS}\\b)?|[¼½¾⅛⅜⅝⅞](?:\\s*${QUOTE_CHARS})?)`;
+
+const LEADING_COMPOUND_RE = new RegExp(
+  `^(${SIZE_ATOM}(?:\\s*[xX×]\\s*${SIZE_ATOM})+)\\s*[-–:]?\\s+(.+)$`
+);
+const LEADING_SINGLE_RE = new RegExp(
+  `^(${SIZE_ATOM})\\s*[-–:]?\\s+(.+)$`
+);
+const TRAILING_SIZE_RE = new RegExp(
+  `^(.+?)\\s*(?:[-–]\\s*|\\(\\s*)(${SIZE_ATOM}(?:\\s*[xX×]\\s*${SIZE_ATOM})*)\\s*\\)?$`
+);
+
+const cleanBaseName = (raw) =>
+  String(raw || '')
+    .replace(/\s+/g, ' ')
+    .replace(/^[-–:,\s]+|[-–:,\s]+$/g, '')
+    .trim();
+
+const normalizeBaseGroupKey = (name) =>
+  cleanBaseName(name)
+    .toUpperCase()
+    .replace(/[""''′’]/g, '"')
+    .replace(/\s+/g, ' ');
+
+const hasExplicitSizeMarker = (token) => {
+  const t = String(token || '').trim();
+  if (!t) return false;
+  if (/[xX×"''′’”¼½¾⅛⅜⅝⅞\/]/.test(t)) return true;
+  if (new RegExp(`(?:\\d|\\s)${UNIT_TOKENS}\\b`, 'i').test(t)) return true;
+  if (/\dI{1,3}\b/.test(t)) return true;
+  return false;
+};
+
+/**
+ * Splits a product name into { baseName, sizeLabel } for grouping.
+ * Keeps spec tags like [10kg] / [6KG ISI] inside baseName so different grades never merge.
+ */
+export const extractProductSizeAndBase = (rawName) => {
+  const name = String(rawName || '').trim().replace(/\s+/g, ' ');
+  if (!name) return { baseName: 'Product', sizeLabel: '' };
+
+  // 1. Leading compound size: e.g. "1'' X 0III'' PP BLACK BUSHING"
+  let m = name.match(LEADING_COMPOUND_RE);
+  if (m && cleanBaseName(m[2]).length >= 2) {
+    return {
+      sizeLabel: m[1].trim(),
+      baseName: cleanBaseName(m[2]),
+    };
+  }
+
+  // 2. Leading single size: e.g. '2" PVC NON ISI BEND [10kg]', '110mm SWR PIPE'
+  // Only accept single leading token if it has an explicit size marker (quote/fraction/unit/I-notation)
+  m = name.match(LEADING_SINGLE_RE);
+  if (m && hasExplicitSizeMarker(m[1]) && cleanBaseName(m[2]).length >= 2) {
+    return {
+      sizeLabel: m[1].trim(),
+      baseName: cleanBaseName(m[2]),
+    };
+  }
+
+  // 3. Trailing size after dash or inside parentheses: e.g. 'FLOOR TRAP (4")', 'BIB COCK - 15mm'
+  m = name.match(TRAILING_SIZE_RE);
+  if (m && hasExplicitSizeMarker(m[2]) && cleanBaseName(m[1]).length >= 2) {
+    return {
+      sizeLabel: m[2].trim(),
+      baseName: cleanBaseName(m[1]),
+    };
+  }
+
+  return { baseName: name, sizeLabel: '' };
+};
+
+const parseSingleSizeValue = (part) => {
+  const s = String(part || '')
+    .trim()
+    .replace(/[""''′’”]/g, '')
+    .replace(/¼/g, ' 0.25')
+    .replace(/½/g, ' 0.5')
+    .replace(/¾/g, ' 0.75')
+    .replace(/⅛/g, ' 0.125')
+    .replace(/⅜/g, ' 0.375')
+    .replace(/⅝/g, ' 0.625')
+    .replace(/⅞/g, ' 0.875')
+    .trim();
+
+  // Roman plumbing fraction: 0III = 0.75, 1II = 1.5, 2I = 2.25
+  const romanMatch = s.match(/^(\d+)(I{1,3})\b/);
+  if (romanMatch) {
+    return parseFloat(romanMatch[1]) + romanMatch[2].length * 0.25;
+  }
+
+  // Mixed fraction: "1-1/2" or "1 1/2"
+  const mixedMatch = s.match(/^(\d+)\s*[-\s]\s*(\d+)\s*\/\s*(\d+)/);
+  if (mixedMatch && Number(mixedMatch[3]) !== 0) {
+    return parseFloat(mixedMatch[1]) + parseFloat(mixedMatch[2]) / parseFloat(mixedMatch[3]);
+  }
+
+  // Simple fraction: "1/2", "3/4"
+  const fracMatch = s.match(/^(\d+)\s*\/\s*(\d+)/);
+  if (fracMatch && Number(fracMatch[2]) !== 0) {
+    return parseFloat(fracMatch[1]) / parseFloat(fracMatch[2]);
+  }
+
+  // Decimal or integer + optional unicode fraction offset ("2 0.5" from "2½")
+  const numPlusFrac = s.match(/^(\d+(?:\.\d+)?)\s+(0\.\d+)/);
+  if (numPlusFrac) {
+    return parseFloat(numPlusFrac[1]) + parseFloat(numPlusFrac[2]);
+  }
+
+  const numMatch = s.match(/^(\d+(?:\.\d+)?)/);
+  if (numMatch) {
+    return parseFloat(numMatch[1]);
+  }
+
+  return Number.POSITIVE_INFINITY;
+};
+
+const compareSizeLabels = (a, b) => {
+  const partsA = String(a || '').split(/\s*[xX×]\s*/);
+  const partsB = String(b || '').split(/\s*[xX×]\s*/);
+  const len = Math.max(partsA.length, partsB.length);
+  for (let i = 0; i < len; i++) {
+    const va = i < partsA.length ? parseSingleSizeValue(partsA[i]) : -1;
+    const vb = i < partsB.length ? parseSingleSizeValue(partsB[i]) : -1;
+    if (va !== vb) return va - vb;
+  }
+  return String(a || '').localeCompare(String(b || ''));
+};
+
+/**
+ * Groups sibling products (different sizes of the same product) into one card with 1 common photo.
+ * Also expands products that already have variants[] into size rows.
+ */
+export const groupProductsForPriceList = (products) => {
+  const groupsMap = new Map();
+
+  for (const p of products) {
+    const brand = String(p.brand || '').trim();
+    const category = String(p.category || 'Uncategorized').trim() || 'Uncategorized';
+    const uom = String(p.uom || 'Pcs').trim() || 'Pcs';
+    const hasVars = p.hasVariants && Array.isArray(p.variants) && p.variants.length > 0;
+
+    if (hasVars) {
+      const groupKey = `${normalizeKey(category)}||${normalizeKey(brand)}||${normalizeBaseGroupKey(p.name)}`;
+      if (!groupsMap.has(groupKey)) {
+        groupsMap.set(groupKey, {
+          baseName: cleanBaseName(p.name),
+          brand,
+          category,
+          uom,
+          gstPercentage: p.gstPercentage ?? 18,
+          imageUrl: p.imageUrl || '',
+          rows: [],
+        });
+      }
+      const g = groupsMap.get(groupKey);
+      if (!g.imageUrl && p.imageUrl) g.imageUrl = p.imageUrl;
+      for (const v of p.variants) {
+        g.rows.push({
+          size: String(v.size || 'Standard').trim(),
+          basePrice: v.basePrice,
+          boxQuantity: v.boxQuantity || p.boxQuantity || 1,
+          sku: v.sku || p.sku || '',
+          isOutOfStock: Boolean(v.isOutOfStock || p.isOutOfStock),
+          uom,
+        });
+      }
+      continue;
+    }
+
+    const { baseName, sizeLabel } = extractProductSizeAndBase(p.name);
+    const groupKey = `${normalizeKey(category)}||${normalizeKey(brand)}||${normalizeBaseGroupKey(baseName)}`;
+
+    if (!groupsMap.has(groupKey)) {
+      groupsMap.set(groupKey, {
+        baseName,
+        brand,
+        category,
+        uom,
+        gstPercentage: p.gstPercentage ?? 18,
+        imageUrl: p.imageUrl || '',
+        rows: [],
+      });
+    }
+    const g = groupsMap.get(groupKey);
+    if (!g.imageUrl && p.imageUrl) g.imageUrl = p.imageUrl;
+    g.rows.push({
+      size: sizeLabel || 'Standard',
+      basePrice: p.basePrice,
+      boxQuantity: p.boxQuantity || 1,
+      sku: p.sku || '',
+      isOutOfStock: Boolean(p.isOutOfStock),
+      uom,
+    });
+  }
+
+  return Array.from(groupsMap.values())
+    .map((g) => ({
+      ...g,
+      rows: g.rows.sort((a, b) => compareSizeLabels(a.size, b.size)),
+    }))
+    .sort((a, b) => {
+      const brandCmp = a.brand.localeCompare(b.brand);
+      if (brandCmp !== 0) return brandCmp;
+      return a.baseName.localeCompare(b.baseName);
+    });
+};
+
+const getGroupedSubCols = (settings) => {
+  // Use 2 side-by-side size columns when Box Qty or SKU is shown; 3 when ultra-compact (Size + Rate)
+  if (settings.showBoxQty || settings.showSku) return 2;
+  return 3;
+};
+
+const estimateGroupedCardHeight = (group, settings) => {
+  const subCols = getGroupedSubCols(settings);
+  const dataRows = Math.max(1, Math.ceil(group.rows.length / subCols));
+  const rowHeightMm = settings.showSku ? 5.6 : 4.25;
+  const headerMm = 5.4;
+  const tableHeaderMm = 4.0;
+  const padBorderMm = 2.4;
+  const total = padBorderMm + headerMm + tableHeaderMm + dataRows * rowHeightMm;
+  return Math.max(20.5, total);
+};
+
+const GROUPED_CARD_GAP_MM = 2.1;
+
 const estimateTableRowHeight = (item, settings) => {
   const hasVars =
     settings.showVariants &&
@@ -299,6 +534,63 @@ export const paginateCatalog = (products, settings) => {
 
     if (pageBreakPerCategory && currentPage) {
       flushPage();
+    }
+
+    if (layout === 'GROUPED_PRICE_LIST') {
+      const groups = groupProductsForPriceList(segItems);
+      const firstCardMm = estimateGroupedCardHeight(groups[0], settings);
+      const neededToStart = (segName ? CATEGORY_BANNER_HEIGHT_MM : 0) + firstCardMm;
+
+      if (!currentPage || currentPage.usedHeight + neededToStart > CONTENT_AREA_HEIGHT_MM) {
+        flushPage();
+        currentPage = createEmptyPage(segName);
+      }
+
+      if (segName) {
+        const catBrands = Array.from(
+          new Set(segItems.map((it) => String(it.brand || '').trim()).filter(Boolean))
+        ).sort((a, b) => a.localeCompare(b));
+        categoryStartMap.set(segName, {
+          name: segName,
+          count: segItems.length,
+          brands: catBrands,
+          contentPageIndex: contentPages.length,
+        });
+        currentPage.blocks.push({ type: 'CATEGORY', name: segName, count: segItems.length });
+        currentPage.usedHeight += CATEGORY_BANNER_HEIGHT_MM;
+      }
+
+      let groupedBlock = { type: 'GROUPED_LIST', groups: [] };
+      currentPage.blocks.push(groupedBlock);
+
+      for (const group of groups) {
+        const gapMm = groupedBlock.groups.length > 0 ? GROUPED_CARD_GAP_MM : 0;
+        const cardMm = estimateGroupedCardHeight(group, settings);
+        if (
+          groupedBlock.groups.length > 0 &&
+          currentPage.usedHeight + gapMm + cardMm > CONTENT_AREA_HEIGHT_MM
+        ) {
+          flushPage();
+          currentPage = createEmptyPage(segName);
+          if (segName) {
+            currentPage.blocks.push({
+              type: 'CATEGORY',
+              name: `${segName} (contd.)`,
+              count: segItems.length,
+              isContd: true,
+            });
+            currentPage.usedHeight += CATEGORY_BANNER_HEIGHT_MM;
+          }
+          groupedBlock = { type: 'GROUPED_LIST', groups: [] };
+          currentPage.blocks.push(groupedBlock);
+          groupedBlock.groups.push(group);
+          currentPage.usedHeight += cardMm;
+          continue;
+        }
+        groupedBlock.groups.push(group);
+        currentPage.usedHeight += gapMm + cardMm;
+      }
+      continue;
     }
 
     const colCount = layout === 'GRID_3' ? 3 : layout === 'GRID_2' ? 2 : 1;
@@ -600,6 +892,86 @@ const renderProductCardHtml = (item, settings, isThreeCol) => {
         </div>
       </div>
     </article>
+  `;
+};
+
+const renderGroupedPriceListBlockHtml = (groups, settings) => {
+  const showPrice = settings.showPrices;
+  const showBox = settings.showBoxQty;
+  const showSku = settings.showSku;
+  const showBrand = settings.showBrand;
+  const showGst = settings.showPrices && settings.showGst;
+  const showStock = settings.showStockStatus;
+  const subCols = getGroupedSubCols(settings);
+
+  return `
+    <div class="gpl-list">
+      ${groups
+        .map((group) => {
+          const imgSrc = group.imageUrl ? resolveAbsoluteUrl(group.imageUrl) : PLACEHOLDER_SVG;
+          const totalRows = group.rows.length;
+          const rowPairsCount = Math.ceil(totalRows / subCols);
+
+          // Build multi-column header cells
+          let theadCols = '';
+          for (let c = 0; c < subCols; c++) {
+            theadCols += `
+              <th class="gpl-th-size${c > 0 ? ' gpl-col-sep' : ''}">Size</th>
+              ${showBox ? '<th class="gpl-th-box">Box</th>' : ''}
+              ${showPrice ? '<th class="gpl-th-rate">Rate (₹)</th>' : ''}
+            `;
+          }
+
+          // Fill row-major across subCols so reading left-to-right shows sorted sizes
+          let tbodyRows = '';
+          for (let r = 0; r < rowPairsCount; r++) {
+            let cells = '';
+            for (let c = 0; c < subCols; c++) {
+              const entry = group.rows[r * subCols + c];
+              if (!entry) {
+                const span = 1 + (showBox ? 1 : 0) + (showPrice ? 1 : 0);
+                cells += `<td class="gpl-td-empty${c > 0 ? ' gpl-col-sep' : ''}" colspan="${span}"></td>`;
+              } else {
+                const oosTag = showStock && entry.isOutOfStock ? '<span class="gpl-oos">OOS</span>' : '';
+                const skuLine = showSku && entry.sku ? `<div class="gpl-sku">${escapeHtml(entry.sku)}</div>` : '';
+                cells += `
+                  <td class="gpl-td-size${c > 0 ? ' gpl-col-sep' : ''}">
+                    <span class="gpl-size-txt">${escapeHtml(entry.size)}</span>${oosTag}${skuLine}
+                  </td>
+                  ${showBox ? `<td class="gpl-td-box">${entry.boxQuantity || 1}</td>` : ''}
+                  ${showPrice ? `<td class="gpl-td-rate">₹${formatCurrency(entry.basePrice)}</td>` : ''}
+                `;
+              }
+            }
+            tbodyRows += `<tr>${cells}</tr>`;
+          }
+
+          return `
+            <article class="gpl-card">
+              <div class="gpl-photo-col">
+                <img src="${escapeHtml(imgSrc)}" alt="${escapeHtml(group.baseName)}" onerror="this.onerror=null;this.src='${PLACEHOLDER_SVG}'" />
+              </div>
+              <div class="gpl-data-col">
+                <div class="gpl-card-head">
+                  <div class="gpl-title-wrap">
+                    <span class="gpl-title">${escapeHtml(group.baseName)}</span>
+                    ${showBrand && group.brand ? `<span class="gpl-brand-pill">${escapeHtml(group.brand)}</span>` : ''}
+                  </div>
+                  <div class="gpl-head-meta">
+                    ${showGst ? `<span class="gpl-gst-pill">GST ${Number(group.gstPercentage ?? 18)}%</span>` : ''}
+                    <span class="gpl-count-pill">${totalRows} ${totalRows === 1 ? 'Size' : 'Sizes'}</span>
+                  </div>
+                </div>
+                <table class="gpl-size-table">
+                  <thead><tr>${theadCols}</tr></thead>
+                  <tbody>${tbodyRows}</tbody>
+                </table>
+              </div>
+            </article>
+          `;
+        })
+        .join('')}
+    </div>
   `;
 };
 
@@ -1034,6 +1406,9 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
         }
         if (block.type === 'TABLE') {
           return renderTableBlockHtml(block.items, settings);
+        }
+        if (block.type === 'GROUPED_LIST') {
+          return renderGroupedPriceListBlockHtml(block.groups, settings);
         }
         if (block.type === 'GRID') {
           const isThree = block.cols === 3;
@@ -1616,6 +1991,183 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
       padding: 0.5mm 1.4mm;
       border-radius: 1mm;
       white-space: nowrap;
+    }
+
+    /* Grouped Size Price List Layout (1 Common Photo + Multi-Column Sizes & Rates) */
+    .gpl-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2.1mm;
+    }
+    .gpl-card {
+      display: flex;
+      align-items: stretch;
+      background: rgba(255, 255, 255, 0.95);
+      border: 1px solid var(--border-mid);
+      border-left: 3px solid var(--brand-primary);
+      border-radius: 2mm;
+      overflow: hidden;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .gpl-photo-col {
+      width: 24mm;
+      min-height: 18mm;
+      background: #f8fafc;
+      border-right: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.4mm;
+      flex-shrink: 0;
+      position: relative;
+    }
+    .gpl-photo-col img {
+      max-width: 100%;
+      max-height: 24mm;
+      object-fit: contain;
+    }
+    .gpl-data-col {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .gpl-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3mm;
+      padding: 1.1mm 2.4mm;
+      background: #f1f5f9;
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .gpl-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 2mm;
+      min-width: 0;
+      flex: 1;
+    }
+    .gpl-title {
+      font-size: 8.6px;
+      font-weight: 800;
+      color: var(--brand-dark);
+      text-transform: uppercase;
+      letter-spacing: 0.25px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .gpl-brand-pill {
+      font-size: 6.4px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.35px;
+      color: #ffffff;
+      background: var(--brand-dark);
+      padding: 0.45mm 1.5mm;
+      border-radius: 0.9mm;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .gpl-head-meta {
+      display: flex;
+      align-items: center;
+      gap: 1.4mm;
+      flex-shrink: 0;
+    }
+    .gpl-gst-pill {
+      font-size: 6.3px;
+      font-weight: 700;
+      color: var(--text-muted);
+      background: #ffffff;
+      border: 1px solid var(--border-soft);
+      padding: 0.35mm 1.4mm;
+      border-radius: 0.9mm;
+      white-space: nowrap;
+    }
+    .gpl-count-pill {
+      font-size: 6.3px;
+      font-weight: 800;
+      color: var(--brand-primary);
+      background: rgba(200, 35, 29, 0.08);
+      padding: 0.35mm 1.5mm;
+      border-radius: 99px;
+      white-space: nowrap;
+    }
+    .gpl-size-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 7.4px;
+      table-layout: fixed;
+    }
+    .gpl-size-table thead th {
+      background: #ffffff;
+      color: var(--text-light);
+      font-size: 6.3px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      padding: 0.7mm 1.8mm;
+      border-bottom: 1px solid var(--border-soft);
+      text-align: left;
+    }
+    .gpl-th-box, .gpl-td-box {
+      width: 10mm;
+      text-align: center !important;
+      color: var(--text-muted);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .gpl-th-rate, .gpl-td-rate {
+      width: 16mm;
+      text-align: right !important;
+      white-space: nowrap;
+    }
+    .gpl-size-table tbody td {
+      padding: 0.85mm 1.8mm;
+      border-bottom: 0.7px solid #f1f5f9;
+      vertical-align: middle;
+    }
+    .gpl-size-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+    .gpl-size-table tbody tr:nth-child(even) td {
+      background: rgba(248, 250, 252, 0.65);
+    }
+    .gpl-col-sep {
+      border-left: 1px solid var(--border-soft);
+    }
+    .gpl-size-txt {
+      font-weight: 700;
+      color: var(--brand-dark);
+    }
+    .gpl-td-rate {
+      font-weight: 800;
+      color: var(--brand-primary);
+      font-size: 7.6px;
+    }
+    .gpl-sku {
+      font-size: 6px;
+      color: var(--text-light);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      line-height: 1.1;
+    }
+    .gpl-oos {
+      display: inline-block;
+      margin-left: 1mm;
+      font-size: 5.5px;
+      font-weight: 800;
+      color: #991b1b;
+      background: #fee2e2;
+      padding: 0.15mm 0.9mm;
+      border-radius: 0.6mm;
+      text-transform: uppercase;
+      vertical-align: middle;
+    }
+    .gpl-td-empty {
+      background: transparent !important;
     }
 
     /* Corporate Table Layout */

@@ -15,12 +15,14 @@ import {
   Table2,
   Grid2x2,
   Grid3x3,
+  ListTree,
   Sparkles,
 } from 'lucide-react';
 import {
   DEFAULT_CATALOG_SETTINGS,
   prepareCatalogProducts,
   paginateCatalog,
+  groupProductsForPriceList,
   buildCatalogDocumentHtml,
   openCatalogPdfWindow,
 } from '../utils/catalogPdfBuilder';
@@ -157,6 +159,11 @@ export const CatalogPdfModal = ({
     () => paginateCatalog(catalogProducts, settings),
     [catalogProducts, settings]
   );
+
+  const groupedCardCount = useMemo(() => {
+    if (settings.layout !== 'GROUPED_PRICE_LIST') return 0;
+    return groupProductsForPriceList(catalogProducts).length;
+  }, [catalogProducts, settings.layout]);
 
   // Single source of truth for rendered page count
   const effectiveTotalPages = pagination.totalPages;
@@ -656,11 +663,18 @@ export const CatalogPdfModal = ({
               {activeTab === 'LAYOUT' && (
                 <div className="space-y-4">
                   <Field label="Catalog Style">
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                       {[
                         { id: 'GRID_2', label: '2-Col Showcase', sub: 'Detailed cards', icon: Grid2x2 },
                         { id: 'GRID_3', label: '3-Col Brochure', sub: 'Compact grid', icon: Grid3x3 },
-                        { id: 'TABLE', label: 'Price List', sub: 'Dealer table', icon: Table2 },
+                        { id: 'TABLE', label: 'Price List', sub: '1 row per item', icon: Table2 },
+                        {
+                          id: 'GROUPED_PRICE_LIST',
+                          label: 'Size Price List',
+                          sub: '1 photo + all sizes',
+                          icon: ListTree,
+                          badge: 'Compact',
+                        },
                       ].map((opt) => {
                         const Icon = opt.icon;
                         const active = settings.layout === opt.id;
@@ -669,12 +683,17 @@ export const CatalogPdfModal = ({
                             key={opt.id}
                             type="button"
                             onClick={() => updateField('layout', opt.id)}
-                            className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
+                            className={`relative p-2.5 rounded-xl border text-center transition-all flex flex-col items-center gap-1 ${
                               active
                                 ? 'bg-sky-600/20 border-sky-500 text-white'
                                 : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-600'
                             }`}
                           >
+                            {opt.badge && (
+                              <span className="absolute top-1.5 right-1.5 text-[8px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                {opt.badge}
+                              </span>
+                            )}
                             <Icon className={`w-5 h-5 ${active ? 'text-sky-400' : 'text-slate-500'}`} />
                             <span className="text-[10px] font-bold leading-tight">{opt.label}</span>
                             <span className="text-[9px] text-slate-500">{opt.sub}</span>
@@ -682,6 +701,17 @@ export const CatalogPdfModal = ({
                         );
                       })}
                     </div>
+
+                    {settings.layout === 'GROUPED_PRICE_LIST' && (
+                      <div className="mt-2.5 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[10px] text-emerald-200 leading-relaxed">
+                        <strong className="text-emerald-300">Auto-Grouped Mode:</strong> Combined{' '}
+                        <strong>{catalogProducts.length}</strong> products into{' '}
+                        <strong>{groupedCardCount}</strong> common-photo groups across{' '}
+                        <strong>{pagination.contentPages.length}</strong> content{' '}
+                        {pagination.contentPages.length === 1 ? 'page' : 'pages'}. Tip: turn off{' '}
+                        <em>Box Qty</em> &amp; <em>SKU</em> for the tightest 3-column size sheet.
+                      </div>
+                    )}
                   </Field>
 
                   <div className="space-y-2 border-t border-slate-800 pt-3">
