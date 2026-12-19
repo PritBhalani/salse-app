@@ -25,9 +25,11 @@ import {
   Sparkles,
   Maximize2,
   ExternalLink,
+  FileDown,
 } from 'lucide-react';
 import { productsAPI, uploadAPI, categoriesAPI } from '../services/api';
 import { useToast } from '../context/ToastContext';
+import { CatalogPdfModal } from '../components/CatalogPdfModal';
 
 export const InventoryPage = () => {
   const { toast } = useToast();
@@ -38,6 +40,7 @@ export const InventoryPage = () => {
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editProduct, setEditProduct] = useState(null);
+  const [isCatalogPdfOpen, setIsCatalogPdfOpen] = useState(false);
 
   // Photo Zoom Lightbox state
   const [zoomPhoto, setZoomPhoto] = useState(null);
@@ -686,7 +689,17 @@ export const InventoryPage = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Export Branded Catalog PDF Button */}
+          <button
+            onClick={() => setIsCatalogPdfOpen(true)}
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-500 text-white border border-rose-500/40 text-xs font-bold shadow-lg shadow-rose-950/25 transition-all active:scale-95"
+            title="Generate company-style A4 Product Catalog PDF with Logo & Watermark"
+          >
+            <FileDown className="w-4 h-4" />
+            <span>Catalog PDF</span>
+          </button>
+
           {/* Manage Categories Button */}
           <button
             onClick={() => {
@@ -1989,6 +2002,20 @@ export const InventoryPage = () => {
           </div>
         </div>
       )}
+
+      {/* Company-Style Product Catalog PDF Studio */}
+      <CatalogPdfModal
+        isOpen={isCatalogPdfOpen}
+        onClose={() => setIsCatalogPdfOpen(false)}
+        products={products}
+        categoriesList={categoriesList}
+        initialCategory={selectedCategory}
+        onNotify={(type, message, title) => {
+          if (toast && typeof toast[type] === 'function') {
+            toast[type](message, title);
+          }
+        }}
+      />
     </div>
   );
 };
