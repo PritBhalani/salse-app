@@ -27,6 +27,7 @@ import {
   ExternalLink,
   FileDown,
   ArrowUpDown,
+  Download,
 } from 'lucide-react';
 import { productsAPI, uploadAPI, categoriesAPI } from '../services/api';
 import { useToast } from '../context/ToastContext';
@@ -128,6 +129,58 @@ export const InventoryPage = () => {
     fetchProducts();
     fetchCategories();
   }, []);
+
+  const handleDownloadPhoto = async (product) => {
+    const url = product?.imageUrl;
+    if (!url) {
+      toast.warning('No photo available for this product.', 'No Photo');
+      return;
+    }
+
+    const safeBase =
+      String(product.name || 'product-photo')
+        .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+        .replace(/\s+/g, '_')
+        .replace(/_+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 80) || 'product-photo';
+
+    const extFromMime = (mime) => {
+      const m = String(mime || '').toLowerCase();
+      if (m.includes('png')) return 'png';
+      if (m.includes('webp')) return 'webp';
+      if (m.includes('gif')) return 'gif';
+      if (m.includes('svg')) return 'svg';
+      return 'jpg';
+    };
+
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const ext = extFromMime(blob.type);
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = `${safeBase}.${ext}`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+      toast.success(`Downloaded "${safeBase}.${ext}"`, 'Photo Saved');
+    } catch {
+      // Fallback for external hosts that block cross-origin blob download
+      const link = document.createElement('a');
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.download = `${safeBase}.jpg`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      toast.info('Opened photo in new tab (right-click → Save image as).', 'Download Fallback');
+    }
+  };
 
   const handleToggleStock = async (id, currentStatus) => {
     try {
@@ -1025,6 +1078,16 @@ export const InventoryPage = () => {
                       {/* Actions */}
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
+                          {p.imageUrl && (
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadPhoto(p)}
+                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-emerald-950 text-slate-400 hover:text-emerald-400 transition-colors"
+                              title="Download Product Photo"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <button
                             onClick={() => openEditModal(p)}
                             className="p-1.5 rounded-lg bg-slate-800 hover:bg-sky-950 text-slate-400 hover:text-sky-400 transition-colors"
