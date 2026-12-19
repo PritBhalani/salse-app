@@ -158,15 +158,8 @@ export const CatalogPdfModal = ({
     [catalogProducts, settings]
   );
 
-  // Actual number of rendered pages (empty placeholder counts as 1 content page)
-  const effectiveTotalPages = useMemo(() => {
-    const contentCount = Math.max(1, pagination.contentPages.length);
-    return (
-      (settings.includeCoverPage ? 1 : 0) +
-      contentCount +
-      (settings.includeBackPage ? 1 : 0)
-    );
-  }, [pagination.contentPages.length, settings.includeCoverPage, settings.includeBackPage]);
+  // Single source of truth for rendered page count
+  const effectiveTotalPages = pagination.totalPages;
 
   useEffect(() => {
     if (previewPageIndex >= effectiveTotalPages) {
@@ -273,9 +266,15 @@ export const CatalogPdfModal = ({
   };
 
   const getPageLabel = (idx) => {
+    const coverCount = settings.includeCoverPage ? 1 : 0;
+    const indexCount = pagination.indexPageCount || 0;
     if (settings.includeCoverPage && idx === 0) return 'Cover Page';
+    if (indexCount > 0 && idx >= coverCount && idx < coverCount + indexCount) {
+      const part = idx - coverCount + 1;
+      return indexCount > 1 ? `Index Page (${part}/${indexCount})` : 'Index Page';
+    }
     if (settings.includeBackPage && idx === effectiveTotalPages - 1) return 'Contact & Terms';
-    const contentIdx = settings.includeCoverPage ? idx - 1 : idx;
+    const contentIdx = idx - coverCount - indexCount;
     const cat = pagination.contentPages[contentIdx]?.primaryCategory;
     return cat ? `Page ${idx + 1} · ${cat}` : `Page ${idx + 1}`;
   };
@@ -625,14 +624,15 @@ export const CatalogPdfModal = ({
                         setPreviewPageIndex(0);
                       }}
                     />
-                    {settings.includeCoverPage && (
-                      <ToggleRow
-                        label="Category Index on Cover"
-                        desc="Table of contents with page numbers"
-                        checked={settings.includeIndexOnCover}
-                        onChange={(v) => updateField('includeIndexOnCover', v)}
-                      />
-                    )}
+                    <ToggleRow
+                      label="Include Index Page (Table of Contents)"
+                      desc="Dedicated page(s) listing all categories, brands & page numbers"
+                      checked={settings.includeIndexPage}
+                      onChange={(v) => {
+                        updateField('includeIndexPage', v);
+                        setPreviewPageIndex(v && settings.includeCoverPage ? 1 : 0);
+                      }}
+                    />
                     <ToggleRow
                       label="Include Contact & Terms Page"
                       desc="Closing page with contact cards & signature"

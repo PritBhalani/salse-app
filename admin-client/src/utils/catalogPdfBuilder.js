@@ -36,7 +36,7 @@ export const DEFAULT_CATALOG_SETTINGS = {
   // Structure & Layout
   layout: 'GRID_2', // 'GRID_2' | 'GRID_3' | 'TABLE'
   includeCoverPage: true,
-  includeIndexOnCover: true,
+  includeIndexPage: true,
   includeBackPage: true,
   groupByCategory: true,
   pageBreakPerCategory: false,
@@ -246,9 +246,11 @@ const estimateTableRowHeight = (item, settings) => {
   return h;
 };
 
+const INDEX_ROWS_PER_PAGE = 16;
+
 /**
  * Paginate products into exact A4 content pages with accurate height accounting.
- * Returns { pages, categoryIndex, totalPages }
+ * Returns { contentPages, categoryIndex, indexPageCount, totalPages, uniqueBrandCount, brandNames }
  */
 export const paginateCatalog = (products, settings) => {
   const layout = settings.layout || 'GRID_2';
@@ -314,11 +316,14 @@ export const paginateCatalog = (products, settings) => {
     }
 
     if (segName) {
-      const pageOffset = settings.includeCoverPage ? 2 : 1;
+      const catBrands = Array.from(
+        new Set(segItems.map((it) => String(it.brand || '').trim()).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b));
       categoryStartMap.set(segName, {
         name: segName,
         count: segItems.length,
-        pageNumber: contentPages.length + pageOffset,
+        brands: catBrands,
+        contentPageIndex: contentPages.length, // 0-based index into contentPages
       });
 
       currentPage.blocks.push({ type: 'CATEGORY', name: segName, count: segItems.length });
@@ -399,15 +404,34 @@ export const paginateCatalog = (products, settings) => {
 
   flushPage();
 
+  const rawCategoryIndex = Array.from(categoryStartMap.values());
+  const useIndexPage = Boolean(settings.includeIndexPage && rawCategoryIndex.length > 0);
   const coverCount = settings.includeCoverPage ? 1 : 0;
+  const indexPageCount = useIndexPage ? Math.ceil(rawCategoryIndex.length / INDEX_ROWS_PER_PAGE) : 0;
   const backCount = settings.includeBackPage ? 1 : 0;
-  const totalPages = coverCount + contentPages.length + backCount;
+  const contentStartPageNum = coverCount + indexPageCount + 1;
+
+  // Assign final exact PDF page numbers accounting for Cover + Index page(s)
+  const categoryIndex = rawCategoryIndex.map((entry, idx) => ({
+    ...entry,
+    serial: idx + 1,
+    pageNumber: contentStartPageNum + entry.contentPageIndex,
+  }));
+
+  const brandNames = Array.from(
+    new Set(products.map((p) => String(p.brand || '').trim()).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b));
+
+  const totalPages = coverCount + indexPageCount + Math.max(1, contentPages.length) + backCount;
 
   return {
     contentPages,
-    categoryIndex: Array.from(categoryStartMap.values()),
+    categoryIndex,
+    indexPageCount,
+    contentStartPageNum,
     totalPages,
-    uniqueBrandCount: new Set(products.map((p) => normalizeKey(p.brand)).filter(Boolean)).size,
+    uniqueBrandCount: brandNames.length,
+    brandNames,
   };
 };
 
@@ -657,7 +681,7 @@ const renderTableBlockHtml = (items, settings) => {
 };
 
 const renderCoverPageHtml = (settings, logoUrl, stats) => {
-  const { productCount, categoryIndex, uniqueBrandCount } = stats;
+  const { productCount, categoryCount, uniqueBrandCount } = stats;
   const formattedDate = new Date().toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'long',
@@ -669,9 +693,6 @@ const renderCoverPageHtml = (settings, logoUrl, stats) => {
   if (settings.email) contactItems.push({ label: 'Email', value: settings.email });
   if (settings.website) contactItems.push({ label: 'Website', value: settings.website });
   if (settings.gstin) contactItems.push({ label: 'GSTIN', value: settings.gstin });
-
-  const shownIndex = settings.includeIndexOnCover ? categoryIndex.slice(0, 12) : [];
-  const extraCats = settings.includeIndexOnCover ? Math.max(0, categoryIndex.length - 12) : 0;
 
   return `
     <section class="catalog-page cover-page">
@@ -706,7 +727,7 @@ const renderCoverPageHtml = (settings, logoUrl, stats) => {
           </div>
           <div class="cover-stat-div"></div>
           <div class="cover-stat">
-            <div class="cs-num">${categoryIndex.length || 1}</div>
+            <div class="cs-num">${categoryCount || 1}</div>
             <div class="cs-lbl">Categories</div>
           </div>
           <div class="cover-stat-div"></div>
@@ -721,29 +742,11 @@ const renderCoverPageHtml = (settings, logoUrl, stats) => {
           </div>
         </div>
 
-        ${
-          shownIndex.length > 0
-            ? `
-          <div class="cover-index">
-            <div class="ci-title">Catalog Contents</div>
-            <div class="ci-grid">
-              ${shownIndex
-                .map(
-                  (c) => `
-                  <div class="ci-item">
-                    <span class="ci-name">${escapeHtml(c.name)}</span>
-                    <span class="ci-dots"></span>
-                    <span class="ci-meta">${c.count} items · p.${c.pageNumber}</span>
-                  </div>
-                `
-                )
-                .join('')}
-            </div>
-            ${extraCats > 0 ? `<div class="ci-more">+ ${extraCats} more categories inside</div>` : ''}
-          </div>
-        `
-            : ''
-        }
+        <div class="cover-badge-row">
+          <span class="cover-feature-pill">Authorized Dealer Edition</span>
+          <span class="cover-feature-pill">Wholesale Rate Guide</span>
+          <span class="cover-feature-pill">Quality Assured</span>
+        </div>
       </div>
 
       <!-- Bottom Corporate Contact Bar -->
@@ -759,6 +762,114 @@ const renderCoverPageHtml = (settings, logoUrl, stats) => {
       </div>
     </section>
   `;
+};
+
+const renderIndexPagesHtml = (settings, logoUrl, stats) => {
+  const {
+    categoryIndex,
+    productCount,
+    brandNames,
+    startPageNum,
+    totalPages,
+  } = stats;
+
+  if (!categoryIndex || categoryIndex.length === 0) return [];
+
+  const totalIndexPages = Math.ceil(categoryIndex.length / INDEX_ROWS_PER_PAGE);
+  const pages = [];
+
+  for (let p = 0; p < totalIndexPages; p++) {
+    const chunk = categoryIndex.slice(p * INDEX_ROWS_PER_PAGE, (p + 1) * INDEX_ROWS_PER_PAGE);
+    const pageNum = startPageNum + p;
+    const isFirst = p === 0;
+    const isLast = p === totalIndexPages - 1;
+    const headingTitle = isFirst ? 'Catalog Index' : 'Catalog Index (Continued)';
+
+    const rowsHtml = chunk
+      .map((cat) => {
+        const serialStr = String(cat.serial).padStart(2, '0');
+        const pageStr = String(cat.pageNumber).padStart(2, '0');
+        const shownBrands = Array.isArray(cat.brands) ? cat.brands.slice(0, 4) : [];
+        const extraBrands = Array.isArray(cat.brands) ? Math.max(0, cat.brands.length - 4) : 0;
+        const brandLine =
+          shownBrands.length > 0
+            ? `${shownBrands.map(escapeHtml).join(' · ')}${extraBrands > 0 ? ` +${extraBrands} more` : ''}`
+            : '';
+
+        return `
+          <div class="idx-row">
+            <div class="idx-num">${serialStr}</div>
+            <div class="idx-main">
+              <div class="idx-cat-name">${escapeHtml(cat.name)}</div>
+              ${brandLine ? `<div class="idx-cat-brands">${brandLine}</div>` : ''}
+            </div>
+            <div class="idx-dots"></div>
+            <div class="idx-count">${cat.count} ${cat.count === 1 ? 'Item' : 'Items'}</div>
+            <div class="idx-page-pill">Page ${pageStr}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    const brandsFooterHtml =
+      isLast && brandNames && brandNames.length > 0
+        ? `
+          <div class="idx-brands-box">
+            <div class="idx-brands-title">Featured Brands in This Catalog (${brandNames.length})</div>
+            <div class="idx-brands-list">
+              ${brandNames
+                .slice(0, 28)
+                .map((b) => `<span class="idx-brand-chip">${escapeHtml(b)}</span>`)
+                .join('')}
+              ${
+                brandNames.length > 28
+                  ? `<span class="idx-brand-chip more">+${brandNames.length - 28} more</span>`
+                  : ''
+              }
+            </div>
+          </div>
+        `
+        : '';
+
+    pages.push(`
+      <section class="catalog-page index-page">
+        ${renderWatermarkHtml(settings, logoUrl)}
+        ${renderHeaderHtml(settings, logoUrl, 'Index / Contents')}
+
+        <main class="index-body">
+          <div class="idx-hero">
+            <div>
+              <div class="idx-kicker">Table of Contents${totalIndexPages > 1 ? ` · Part ${p + 1} of ${totalIndexPages}` : ''}</div>
+              <h2 class="idx-heading">${headingTitle}</h2>
+            </div>
+            <div class="idx-summary-badge">
+              <span><strong>${categoryIndex.length}</strong> Categories</span>
+              <span class="idx-sum-sep">·</span>
+              <span><strong>${productCount}</strong> Products</span>
+              ${brandNames.length > 0 ? `<span class="idx-sum-sep">·</span><span><strong>${brandNames.length}</strong> Brands</span>` : ''}
+            </div>
+          </div>
+
+          <div class="idx-list-header">
+            <span class="ilh-num">#</span>
+            <span class="ilh-cat">Category / Brands</span>
+            <span class="ilh-count">Products</span>
+            <span class="ilh-page">Starts At</span>
+          </div>
+
+          <div class="idx-list">
+            ${rowsHtml}
+          </div>
+
+          ${brandsFooterHtml}
+        </main>
+
+        ${renderFooterHtml(settings, pageNum, totalPages)}
+      </section>
+    `);
+  }
+
+  return pages;
 };
 
 const renderBackPageHtml = (settings, logoUrl, pageNum, totalPages) => {
@@ -854,11 +965,15 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
   const logoUrl = getEffectiveLogoUrl(settings);
   const { showToolbar = false, autoPrint = false, previewPageIndex = null } = options;
 
-  const { contentPages, categoryIndex, uniqueBrandCount } = paginateCatalog(products, settings);
-  const totalPages =
-    (settings.includeCoverPage ? 1 : 0) +
-    Math.max(1, contentPages.length) +
-    (settings.includeBackPage ? 1 : 0);
+  const {
+    contentPages,
+    categoryIndex,
+    indexPageCount,
+    contentStartPageNum,
+    totalPages,
+    uniqueBrandCount,
+    brandNames,
+  } = paginateCatalog(products, settings);
 
   const pageHtmlList = [];
 
@@ -866,13 +981,23 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
     pageHtmlList.push(
       renderCoverPageHtml(settings, logoUrl, {
         productCount: products.length,
-        categoryIndex,
+        categoryCount: categoryIndex.length,
         uniqueBrandCount,
       })
     );
   }
 
-  const contentStartPageNum = settings.includeCoverPage ? 2 : 1;
+  if (indexPageCount > 0) {
+    const indexStartPageNum = settings.includeCoverPage ? 2 : 1;
+    const indexPages = renderIndexPagesHtml(settings, logoUrl, {
+      categoryIndex,
+      productCount: products.length,
+      brandNames,
+      startPageNum: indexStartPageNum,
+      totalPages,
+    });
+    pageHtmlList.push(...indexPages);
+  }
 
   contentPages.forEach((page, idx) => {
     const pageNum = contentStartPageNum + idx;
@@ -1572,25 +1697,26 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
       position: relative;
       z-index: 2;
       flex: 1;
-      padding: 4mm 18mm 6mm;
+      padding: 6mm 18mm 10mm;
       display: flex;
       flex-direction: column;
       align-items: center;
+      justify-content: center;
       text-align: center;
     }
     .cover-logo-card {
-      width: 48mm;
-      height: 48mm;
-      border-radius: 5mm;
+      width: 56mm;
+      height: 56mm;
+      border-radius: 6mm;
       background: #ffffff;
       border: 1.5px solid var(--border-soft);
-      box-shadow: 0 12px 30px rgba(17, 24, 39, 0.12);
+      box-shadow: 0 14px 34px rgba(17, 24, 39, 0.14);
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 3.5mm;
-      margin-top: -16mm;
-      margin-bottom: 6mm;
+      padding: 4mm;
+      margin-top: -18mm;
+      margin-bottom: 8mm;
     }
     .cover-logo-card img {
       max-width: 100%;
@@ -1684,59 +1810,221 @@ export const buildCatalogDocumentHtml = (products, rawSettings = {}, options = {
       background: var(--border-mid);
     }
 
-    .cover-index {
-      width: 100%;
-      margin-top: 8mm;
-      text-align: left;
-      padding: 5mm 6mm;
-      border: 1px solid var(--border-soft);
-      border-top: 3px solid var(--brand-primary);
-      border-radius: 2.5mm;
-      background: rgba(255, 255, 255, 0.92);
+    .cover-badge-row {
+      margin-top: 9mm;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 3mm;
     }
-    .ci-title {
+    .cover-feature-pill {
+      font-size: 8.2px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.9px;
+      color: var(--text-muted);
+      background: #ffffff;
+      border: 1px solid var(--border-mid);
+      padding: 1.5mm 4mm;
+      border-radius: 99px;
+    }
+
+    /* Dedicated Table of Contents / Index Page */
+    .index-body {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      padding: 7mm 12mm 5mm;
+      display: flex;
+      flex-direction: column;
+      gap: 4mm;
+      overflow: hidden;
+    }
+    .idx-hero {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 6mm;
+      padding-bottom: 3mm;
+      border-bottom: 2px solid var(--brand-dark);
+      flex-shrink: 0;
+    }
+    .idx-kicker {
+      font-size: 8.5px;
+      font-weight: 800;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--brand-primary);
+      margin-bottom: 0.8mm;
+    }
+    .idx-heading {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      color: var(--brand-dark);
+      text-transform: uppercase;
+      line-height: 1.05;
+    }
+    .idx-summary-badge {
+      display: flex;
+      align-items: center;
+      gap: 2mm;
+      background: #f8fafc;
+      border: 1px solid var(--border-mid);
+      border-radius: 2mm;
+      padding: 1.6mm 3.2mm;
+      font-size: 8.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .idx-summary-badge strong { color: var(--brand-dark); font-weight: 800; }
+    .idx-sum-sep { color: var(--border-mid); font-weight: 900; }
+
+    .idx-list-header {
+      display: flex;
+      align-items: center;
+      gap: 3mm;
+      padding: 1.8mm 3mm;
+      background: var(--brand-dark);
+      color: #ffffff;
+      border-radius: 1.6mm;
+      font-size: 7.8px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      flex-shrink: 0;
+    }
+    .ilh-num { width: 9mm; text-align: center; }
+    .ilh-cat { flex: 1; }
+    .ilh-count { width: 20mm; text-align: center; }
+    .ilh-page { width: 19mm; text-align: right; }
+
+    .idx-list {
+      display: flex;
+      flex-direction: column;
+      gap: 1.4mm;
+    }
+    .idx-row {
+      display: flex;
+      align-items: center;
+      gap: 3mm;
+      padding: 2mm 3mm;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid var(--border-soft);
+      border-left: 3px solid var(--brand-primary);
+      border-radius: 1.6mm;
+    }
+    .idx-row:nth-child(even) {
+      background: rgba(248, 250, 252, 0.9);
+      border-left-color: var(--brand-dark);
+    }
+    .idx-num {
+      width: 9mm;
+      height: 7.5mm;
+      border-radius: 1.4mm;
+      background: rgba(17, 24, 39, 0.06);
+      color: var(--brand-dark);
+      font-size: 9.5px;
+      font-weight: 900;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .idx-main {
+      min-width: 0;
+      max-width: 96mm;
+      flex-shrink: 1;
+    }
+    .idx-cat-name {
       font-size: 10px;
       font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 1px;
       color: var(--brand-dark);
-      margin-bottom: 3.5mm;
-    }
-    .ci-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 2mm 6mm;
-    }
-    .ci-item {
-      display: flex;
-      align-items: baseline;
-      gap: 1.5mm;
-      font-size: 8.6px;
-    }
-    .ci-name {
-      font-weight: 700;
-      color: var(--text-main);
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 55%;
     }
-    .ci-dots {
-      flex: 1;
-      border-bottom: 1px dotted var(--border-mid);
-    }
-    .ci-meta {
-      font-size: 7.8px;
+    .idx-cat-brands {
+      font-size: 7.4px;
       font-weight: 600;
       color: var(--text-light);
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 0.4mm;
     }
-    .ci-more {
-      margin-top: 2.5mm;
-      font-size: 8px;
-      font-style: italic;
-      color: var(--text-light);
+    .idx-dots {
+      flex: 1;
+      min-width: 6mm;
+      border-bottom: 1.2px dotted var(--border-mid);
+      margin-top: 0.5mm;
+    }
+    .idx-count {
+      width: 20mm;
       text-align: center;
+      font-size: 8px;
+      font-weight: 700;
+      color: var(--text-muted);
+      background: #f1f5f9;
+      border: 1px solid var(--border-soft);
+      border-radius: 99px;
+      padding: 0.8mm 2mm;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .idx-page-pill {
+      width: 19mm;
+      text-align: center;
+      font-size: 8.6px;
+      font-weight: 800;
+      color: #ffffff;
+      background: var(--brand-primary);
+      border-radius: 1.4mm;
+      padding: 1mm 2mm;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .idx-brands-box {
+      margin-top: auto;
+      padding: 3.5mm 4.5mm;
+      background: #f8fafc;
+      border: 1px solid var(--border-mid);
+      border-top: 2.5px solid var(--brand-primary);
+      border-radius: 2mm;
+      flex-shrink: 0;
+    }
+    .idx-brands-title {
+      font-size: 8px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--brand-dark);
+      margin-bottom: 2mm;
+    }
+    .idx-brands-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.4mm;
+    }
+    .idx-brand-chip {
+      font-size: 7.4px;
+      font-weight: 700;
+      color: var(--brand-dark);
+      background: #ffffff;
+      border: 1px solid var(--border-mid);
+      border-radius: 1.2mm;
+      padding: 0.7mm 2.2mm;
+    }
+    .idx-brand-chip.more {
+      background: rgba(200, 35, 29, 0.08);
+      border-color: rgba(200, 35, 29, 0.25);
+      color: var(--brand-primary);
     }
 
     .cover-footer {
