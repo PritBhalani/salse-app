@@ -30,6 +30,7 @@ const productSchema = new mongoose.Schema({
   hasVariants: { type: Boolean, default: false },
   variants: [variantSchema],
   displayOrder: { type: Number, default: 999999 },
+  mixOrderGroup: { type: Number, default: null },
   isActive: { type: Boolean, default: true },
   deletedAt: { type: Date, default: null },
   deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },

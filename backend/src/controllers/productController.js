@@ -140,10 +140,32 @@ export const getProducts = async (req, res) => {
       return categoryOrderMap.has(key) ? categoryOrderMap.get(key) : 999999;
     };
 
-    // Deterministic manual order: Category.order -> Category name -> Product.displayOrder -> Product name
+    const getMixGroup = (doc) => {
+      const n = Number(doc?.mixOrderGroup);
+      return doc?.mixOrderGroup !== null && doc?.mixOrderGroup !== undefined && Number.isFinite(n)
+        ? n
+        : null;
+    };
+    const getEffectiveCatOrder = (doc) => {
+      const mg = getMixGroup(doc);
+      return mg !== null ? mg : getCatOrder(doc);
+    };
+
+    // Deterministic manual order:
+    // - Combined (mixOrderGroup) products stay freely mixed by displayOrder inside their shared group
+    // - Standard products sort by Category.order -> Category name -> Product.displayOrder -> Product name
     let sorted = [...products].sort((a, b) => {
-      const catOrdDiff = getCatOrder(a) - getCatOrder(b);
-      if (catOrdDiff !== 0) return catOrdDiff;
+      const effDiff = getEffectiveCatOrder(a) - getEffectiveCatOrder(b);
+      if (effDiff !== 0) return effDiff;
+
+      const mixA = getMixGroup(a);
+      const mixB = getMixGroup(b);
+      if (mixA !== null && mixB !== null && mixA === mixB) {
+        const prodOrdDiff = getDisplayOrder(a) - getDisplayOrder(b);
+        if (prodOrdDiff !== 0) return prodOrdDiff;
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      }
+
       const catCmp = String(a.category || '').localeCompare(String(b.category || ''));
       if (catCmp !== 0) return catCmp;
       const prodOrdDiff = getDisplayOrder(a) - getDisplayOrder(b);
@@ -487,11 +509,11 @@ export const deleteProduct = async (req, res) => {
   }
 };
 
-// @desc    Bulk update manual display order for products (drag-and-drop)
+// @desc    Bulk update manual display order for products (single or combined categories)
 // @route   PUT /api/products/reorder
 export const reorderProducts = async (req, res) => {
   try {
-    const { items } = req.body;
+    const { items, mixOrderGroup = null, clearMix = false } = req.body;
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({
         success: false,
@@ -499,13 +521,26 @@ export const reorderProducts = async (req, res) => {
       });
     }
 
+    const parsedMixGroup =
+      mixOrderGroup !== null && mixOrderGroup !== undefined && Number.isFinite(Number(mixOrderGroup))
+        ? Math.round(Number(mixOrderGroup))
+        : null;
+
     const validUpdates = items
       .map((entry, idx) => {
         const id = entry?.id || entry?._id;
         const parsedOrder = Number(entry?.displayOrder);
+        const setDoc = {
+          displayOrder: Number.isFinite(parsedOrder) ? Math.round(parsedOrder) : idx + 1,
+        };
+        if (parsedMixGroup !== null) {
+          setDoc.mixOrderGroup = parsedMixGroup;
+        } else if (clearMix) {
+          setDoc.mixOrderGroup = null;
+        }
         return {
           id: id ? String(id).trim() : '',
-          displayOrder: Number.isFinite(parsedOrder) ? Math.round(parsedOrder) : idx + 1,
+          setDoc,
         };
       })
       .filter((u) => {
@@ -522,28 +557,33 @@ export const reorderProducts = async (req, res) => {
       const ops = validUpdates.map((u) => ({
         updateOne: {
           filter: { _id: u.id },
-          update: { $set: { displayOrder: u.displayOrder } },
+          update: { $set: u.setDoc },
         },
       }));
       await Product.bulkWrite(ops, { ordered: false });
     } else {
       await Promise.all(
-        validUpdates.map((u) =>
-          Product.findByIdAndUpdate(u.id, { displayOrder: u.displayOrder }, { new: true })
-        )
+        validUpdates.map((u) => Product.findByIdAndUpdate(u.id, u.setDoc, { new: true }))
       );
     }
 
     // Notify connected clients that catalog order changed (optional real-time refresh)
     const io = req.app.get('io');
     if (io) {
-      io.emit('catalog:reordered', { count: validUpdates.length, updatedAt: new Date().toISOString() });
+      io.emit('catalog:reordered', {
+        count: validUpdates.length,
+        combined: parsedMixGroup !== null,
+        updatedAt: new Date().toISOString(),
+      });
     }
 
     res.json({
       success: true,
       updatedCount: validUpdates.length,
-      message: `Saved manual order for ${validUpdates.length} product(s).`,
+      message:
+        parsedMixGroup !== null
+          ? `Saved combined manual order for ${validUpdates.length} product(s).`
+          : `Saved manual order for ${validUpdates.length} product(s).`,
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

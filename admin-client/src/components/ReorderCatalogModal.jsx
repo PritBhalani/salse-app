@@ -16,6 +16,8 @@ import {
   Loader2,
   AlertCircle,
   CheckCircle2,
+  Layers,
+  Check,
 } from 'lucide-react';
 import { productsAPI, categoriesAPI } from '../services/api';
 import { extractProductSizeAndBase, compareSizeLabels } from '../utils/catalogPdfBuilder';
@@ -54,7 +56,8 @@ export const ReorderCatalogModal = ({
   onNotify,
 }) => {
   const [activeTab, setActiveTab] = useState('PRODUCTS'); // PRODUCTS | CATEGORIES
-  const [selectedCat, setSelectedCat] = useState('');
+  const [selectedCats, setSelectedCats] = useState([]); // Array of category names (1 = single, 2+ = combined)
+  const [combineOpen, setCombineOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [orderedProducts, setOrderedProducts] = useState([]);
   const [orderedCategories, setOrderedCategories] = useState([]);
@@ -88,25 +91,63 @@ export const ReorderCatalogModal = ({
   // Distinct category options (DB categories + any product category not in DB list)
   const categoryOptions = useMemo(() => {
     const map = new Map();
-    sortedCategoriesSource.forEach((c) => {
+    sortedCategoriesSource.forEach((c, idx) => {
       const name = String(c.name || '').trim();
       if (!name) return;
-      map.set(normalizeKey(name), { name, count: 0 });
+      map.set(normalizeKey(name), { name, count: 0, order: Number.isFinite(Number(c.order)) ? Number(c.order) : idx });
     });
     products.forEach((p) => {
       if (p.isActive === false) return;
       const name = String(p.category || 'Uncategorized').trim() || 'Uncategorized';
       const key = normalizeKey(name);
-      if (!map.has(key)) map.set(key, { name, count: 0 });
+      if (!map.has(key)) map.set(key, { name, count: 0, order: 999999 });
       map.get(key).count += 1;
     });
     return Array.from(map.values()).filter((c) => c.count > 0);
   }, [sortedCategoriesSource, products]);
 
+  const catOrderMap = useMemo(() => {
+    const m = new Map();
+    categoryOptions.forEach((c) => m.set(normalizeKey(c.name), c.order));
+    return m;
+  }, [categoryOptions]);
+
+  const sortProductsMatchingBackend = (list) => {
+    const getMix = (doc) => {
+      const n = Number(doc?.mixOrderGroup);
+      return doc?.mixOrderGroup !== null && doc?.mixOrderGroup !== undefined && Number.isFinite(n)
+        ? n
+        : null;
+    };
+    const getEff = (doc) => {
+      const mg = getMix(doc);
+      if (mg !== null) return mg;
+      const key = normalizeKey(doc?.category);
+      return catOrderMap.has(key) ? catOrderMap.get(key) : 999999;
+    };
+    return [...list].sort((a, b) => {
+      const effDiff = getEff(a) - getEff(b);
+      if (effDiff !== 0) return effDiff;
+      const mixA = getMix(a);
+      const mixB = getMix(b);
+      if (mixA !== null && mixB !== null && mixA === mixB) {
+        const diff = getDisplayOrder(a) - getDisplayOrder(b);
+        if (diff !== 0) return diff;
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      }
+      const catCmp = String(a.category || '').localeCompare(String(b.category || ''));
+      if (catCmp !== 0) return catCmp;
+      const diff = getDisplayOrder(a) - getDisplayOrder(b);
+      if (diff !== 0) return diff;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+  };
+
   // Initialize state when modal opens
   useEffect(() => {
     if (!isOpen) return;
     setSearchQuery('');
+    setCombineOpen(false);
     setDragIndex(null);
     setDropIndex(null);
     setOrderedCategories([...sortedCategoriesSource]);
@@ -119,26 +160,25 @@ export const ReorderCatalogModal = ({
     } else if (categoryOptions.length > 0) {
       defaultCat = categoryOptions[0].name;
     }
-    setSelectedCat(defaultCat);
+    setSelectedCats(defaultCat ? [defaultCat] : []);
     setDirtyProducts(false);
   }, [isOpen, initialCategory]);
 
-  // Load products for the selected category whenever selectedCat changes
+  // Load products for selected category(ies) whenever selection changes
   useEffect(() => {
-    if (!isOpen || !selectedCat) return;
-    const catKey = normalizeKey(selectedCat);
-    const list = products
-      .filter((p) => p.isActive !== false && normalizeKey(p.category) === catKey)
-      .sort((a, b) => {
-        const diff = getDisplayOrder(a) - getDisplayOrder(b);
-        if (diff !== 0) return diff;
-        return String(a.name || '').localeCompare(String(b.name || ''));
-      });
-    setOrderedProducts(list);
+    if (!isOpen || selectedCats.length === 0) {
+      if (isOpen && selectedCats.length === 0) setOrderedProducts([]);
+      return;
+    }
+    const keySet = new Set(selectedCats.map(normalizeKey));
+    const filtered = products.filter(
+      (p) => p.isActive !== false && keySet.has(normalizeKey(p.category))
+    );
+    setOrderedProducts(sortProductsMatchingBackend(filtered));
     setDirtyProducts(false);
     setDragIndex(null);
     setDropIndex(null);
-  }, [isOpen, selectedCat, products]);
+  }, [isOpen, selectedCats, products]);
 
   // Close on Escape
   useEffect(() => {
@@ -155,6 +195,7 @@ export const ReorderCatalogModal = ({
   const isProductsTab = activeTab === 'PRODUCTS';
   const isSearchActive = isProductsTab && searchQuery.trim().length > 0;
   const activeDirty = isProductsTab ? dirtyProducts : dirtyCategories;
+  const isCombined = selectedCats.length > 1;
 
   const displayedProducts = isSearchActive
     ? orderedProducts.filter((p) => {
@@ -162,17 +203,41 @@ export const ReorderCatalogModal = ({
         return (
           p.name?.toLowerCase().includes(q) ||
           p.brand?.toLowerCase().includes(q) ||
-          p.sku?.toLowerCase().includes(q)
+          p.sku?.toLowerCase().includes(q) ||
+          p.category?.toLowerCase().includes(q)
         );
       })
     : orderedProducts;
 
-  const handleSelectCategory = (catName) => {
-    if (dirtyProducts && !window.confirm('You have unsaved product order changes in this category. Discard and switch?')) {
-      return;
-    }
+  const confirmDiscardProducts = () => {
+    if (!dirtyProducts) return true;
+    return window.confirm('You have unsaved product order changes. Discard and switch categories?');
+  };
+
+  const handleSelectSingleCategory = (catName) => {
+    if (!confirmDiscardProducts()) return;
     setSearchQuery('');
-    setSelectedCat(catName);
+    setSelectedCats(catName ? [catName] : []);
+  };
+
+  const handleToggleCombineCategory = (catName) => {
+    if (!confirmDiscardProducts()) return;
+    setSearchQuery('');
+    const targetKey = normalizeKey(catName);
+    setSelectedCats((prev) => {
+      const exists = prev.some((c) => normalizeKey(c) === targetKey);
+      if (exists) {
+        if (prev.length === 1) return prev; // Always keep at least 1 category selected
+        return prev.filter((c) => normalizeKey(c) !== targetKey);
+      }
+      return [...prev, catName];
+    });
+  };
+
+  const handleSelectAllCategories = () => {
+    if (!confirmDiscardProducts()) return;
+    setSearchQuery('');
+    setSelectedCats(categoryOptions.map((c) => c.name));
   };
 
   // Native HTML5 Drag-and-Drop handlers
@@ -274,15 +339,11 @@ export const ReorderCatalogModal = ({
 
   const handleRevert = () => {
     if (isProductsTab) {
-      const catKey = normalizeKey(selectedCat);
-      const list = products
-        .filter((p) => p.isActive !== false && normalizeKey(p.category) === catKey)
-        .sort((a, b) => {
-          const diff = getDisplayOrder(a) - getDisplayOrder(b);
-          if (diff !== 0) return diff;
-          return String(a.name || '').localeCompare(String(b.name || ''));
-        });
-      setOrderedProducts(list);
+      const keySet = new Set(selectedCats.map(normalizeKey));
+      const filtered = products.filter(
+        (p) => p.isActive !== false && keySet.has(normalizeKey(p.category))
+      );
+      setOrderedProducts(sortProductsMatchingBackend(filtered));
       setDirtyProducts(false);
     } else {
       setOrderedCategories([...sortedCategoriesSource]);
@@ -298,13 +359,28 @@ export const ReorderCatalogModal = ({
           id: p._id,
           displayOrder: idx + 1,
         }));
-        const res = await productsAPI.reorder(payload);
+        const mixGroup = isCombined
+          ? Math.min(
+              ...selectedCats.map((name) => {
+                const k = normalizeKey(name);
+                return catOrderMap.has(k) ? catOrderMap.get(k) : 999999;
+              })
+            )
+          : null;
+        const safeMixGroup = Number.isFinite(mixGroup) && mixGroup < 999999 ? mixGroup : 0;
+
+        const res = await productsAPI.reorder(
+          payload,
+          isCombined ? { mixOrderGroup: safeMixGroup } : { clearMix: true }
+        );
         if (res.data?.success) {
           setDirtyProducts(false);
           onNotify?.(
             'success',
-            `Saved mobile order for ${payload.length} products in "${selectedCat}".`,
-            'Order Saved'
+            isCombined
+              ? `Saved combined order for ${payload.length} products across ${selectedCats.length} categories.`
+              : `Saved mobile order for ${payload.length} products in "${selectedCats[0] || ''}".`,
+            isCombined ? 'Combined Order Saved' : 'Order Saved'
           );
           await onSaved?.();
         }
@@ -403,30 +479,124 @@ export const ReorderCatalogModal = ({
         {/* Products Toolbar (Category selector, Search & Quick Sort Presets) */}
         {isProductsTab && (
           <div className="px-5 py-3 bg-slate-950/50 border-b border-slate-800 space-y-2.5 shrink-0">
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <select
-                value={selectedCat}
-                onChange={(e) => handleSelectCategory(e.target.value)}
-                className="flex-1 bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs font-bold focus:outline-none focus:border-sky-500"
-              >
-                {categoryOptions.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.name} ({c.count} products)
-                  </option>
-                ))}
-              </select>
+            <div className="flex flex-col sm:flex-row gap-2">
+              {!isCombined ? (
+                <select
+                  value={selectedCats[0] || ''}
+                  onChange={(e) => handleSelectSingleCategory(e.target.value)}
+                  className="flex-1 bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs font-bold focus:outline-none focus:border-sky-500"
+                >
+                  {categoryOptions.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name} ({c.count} products)
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="flex-1 bg-violet-500/10 border border-violet-500/40 rounded-xl px-3 py-2 flex items-center justify-between gap-2 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Layers className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                    <span className="text-xs font-bold text-violet-200 truncate">
+                      Combined: {selectedCats.length} categories ({orderedProducts.length} products)
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!confirmDiscardProducts()) return;
+                      setCombineOpen(false);
+                      setSelectedCats(selectedCats[0] ? [selectedCats[0]] : []);
+                    }}
+                    className="text-[10px] font-bold text-violet-300 hover:text-white shrink-0 underline"
+                  >
+                    Single
+                  </button>
+                </div>
+              )}
 
-              <div className="relative sm:w-64">
+              <button
+                type="button"
+                onClick={() => setCombineOpen((v) => !v)}
+                className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-all ${
+                  combineOpen || isCombined
+                    ? 'bg-violet-600/25 border-violet-500 text-violet-200'
+                    : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                }`}
+                title="Reorder products from 2 or more categories together while keeping categories separate"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>{isCombined ? `Combining (${selectedCats.length})` : 'Combine Categories'}</span>
+              </button>
+
+              <div className="relative sm:w-56">
                 <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-2.5" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Find product in list..."
+                  placeholder="Find product..."
                   className="w-full bg-slate-950 border border-slate-800 text-white rounded-xl pl-8 pr-3 py-2 text-xs focus:outline-none focus:border-sky-500"
                 />
               </div>
             </div>
+
+            {combineOpen && (
+              <div className="p-2.5 rounded-xl bg-slate-900 border border-violet-500/30 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                  <span className="font-bold text-violet-300">
+                    Pick 2+ categories to mix &amp; reorder together (categories stay separate in Manage Categories):
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSelectAllCategories}
+                      className="text-sky-400 hover:text-sky-300 font-bold"
+                    >
+                      Select All
+                    </button>
+                    {isCombined && (
+                      <>
+                        <span className="text-slate-600">|</span>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectSingleCategory(selectedCats[0])}
+                          className="text-slate-400 hover:text-white font-semibold"
+                        >
+                          Keep First Only
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                  {categoryOptions.map((c) => {
+                    const checked = selectedCats.some((s) => normalizeKey(s) === normalizeKey(c.name));
+                    return (
+                      <button
+                        key={c.name}
+                        type="button"
+                        onClick={() => handleToggleCombineCategory(c.name)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-all ${
+                          checked
+                            ? 'bg-violet-600 border-violet-500 text-white shadow'
+                            : 'bg-slate-950 border-slate-700 text-slate-400 hover:text-white hover:border-slate-500'
+                        }`}
+                      >
+                        <span
+                          className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
+                            checked ? 'bg-white/20 border-white/40 text-white' : 'border-slate-600'
+                          }`}
+                        >
+                          {checked && <Check className="w-2.5 h-2.5" />}
+                        </span>
+                        <span>{c.name}</span>
+                        <span className="text-[9px] opacity-75">({c.count})</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mr-1">
@@ -543,7 +713,12 @@ export const ReorderCatalogModal = ({
                     {/* Info */}
                     <div className="flex-1 min-w-0">
                       <div className="text-xs font-bold text-white truncate">{p.name}</div>
-                      <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5">
+                      <div className="flex items-center flex-wrap gap-1.5 text-[10px] text-slate-400 mt-0.5">
+                        {isCombined && p.category && (
+                          <span className="px-1.5 py-0.2 rounded bg-violet-500/20 border border-violet-500/30 text-violet-300 font-bold uppercase">
+                            {p.category}
+                          </span>
+                        )}
                         {p.brand && (
                           <span className="px-1.5 py-0.2 rounded bg-slate-800 border border-slate-700 text-slate-300 font-semibold uppercase">
                             {p.brand}
@@ -709,7 +884,12 @@ export const ReorderCatalogModal = ({
                 </>
               ) : (
                 <>
-                  <Save className="w-4 h-4" /> Save {isProductsTab ? 'Product' : 'Category'} Order
+                  <Save className="w-4 h-4" />{' '}
+                  {isProductsTab
+                    ? isCombined
+                      ? 'Save Combined Order'
+                      : 'Save Product Order'
+                    : 'Save Category Order'}
                 </>
               )}
             </button>
