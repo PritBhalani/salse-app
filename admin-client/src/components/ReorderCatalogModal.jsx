@@ -130,7 +130,10 @@ export const ReorderCatalogModal = ({
       if (effDiff !== 0) return effDiff;
       const mixA = getMix(a);
       const mixB = getMix(b);
-      if (mixA !== null && mixB !== null && mixA === mixB) {
+      const isMixA = mixA !== null ? 0 : 1;
+      const isMixB = mixB !== null ? 0 : 1;
+      if (isMixA !== isMixB) return isMixA - isMixB;
+      if (mixA !== null && mixB !== null) {
         const diff = getDisplayOrder(a) - getDisplayOrder(b);
         if (diff !== 0) return diff;
         return String(a.name || '').localeCompare(String(b.name || ''));

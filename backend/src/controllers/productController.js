@@ -151,16 +151,20 @@ export const getProducts = async (req, res) => {
       return mg !== null ? mg : getCatOrder(doc);
     };
 
-    // Deterministic manual order:
-    // - Combined (mixOrderGroup) products stay freely mixed by displayOrder inside their shared group
-    // - Standard products sort by Category.order -> Category name -> Product.displayOrder -> Product name
+    // Deterministic strict-weak-order sort (always transitive, zero collisions):
+    // Tuple for mixed items   : [mixOrderGroup, 0, displayOrder, name]
+    // Tuple for unmixed items : [categoryOrder, 1, categoryName, displayOrder, name]
     let sorted = [...products].sort((a, b) => {
       const effDiff = getEffectiveCatOrder(a) - getEffectiveCatOrder(b);
       if (effDiff !== 0) return effDiff;
 
       const mixA = getMixGroup(a);
       const mixB = getMixGroup(b);
-      if (mixA !== null && mixB !== null && mixA === mixB) {
+      const isMixA = mixA !== null ? 0 : 1;
+      const isMixB = mixB !== null ? 0 : 1;
+      if (isMixA !== isMixB) return isMixA - isMixB;
+
+      if (mixA !== null && mixB !== null) {
         const prodOrdDiff = getDisplayOrder(a) - getDisplayOrder(b);
         if (prodOrdDiff !== 0) return prodOrdDiff;
         return String(a.name || '').localeCompare(String(b.name || ''));
