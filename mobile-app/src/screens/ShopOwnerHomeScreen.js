@@ -19,6 +19,7 @@ import { io } from 'socket.io-client';
 import * as Notifications from 'expo-notifications';
 import { BASE_URL, mobileAPI } from '../config/api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AutoHideScrollbar, useAutoHideScrollbar } from '../components/AutoHideScrollbar';
 import { getLocalCatalog, getUserSession, saveLocalCatalog } from '../utils/offlineSync';
 import { getSavedLanguage, LANGUAGES, saveLanguage, SHOP_STRINGS } from '../utils/shopTranslations';
 import { getMergedFilterOptions, matchesNormalizedField } from '../utils/catalogFilter';
@@ -194,11 +195,16 @@ const RetailerProductCard = React.memo(
 
 export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
   const insets = useSafeAreaInsets();
+  const scrollbar = useAutoHideScrollbar();
   const [shop, setShop] = useState(null);
   const [orders, setOrders] = useState([]);
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('CATALOG'); // 'CATALOG', 'ORDERS', 'LEDGER'
+
+  useEffect(() => {
+    scrollbar.reset();
+  }, [activeTab]);
   const [catalog, setCatalog] = useState([]);
   const [catalogSearch, setCatalogSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
@@ -370,6 +376,17 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
 
         activeSocket.on('connect', () => {
           activeSocket.emit('join:shop_owners');
+        });
+
+        activeSocket.on('catalog:reordered', () => {
+          if (!isMounted) return;
+          mobileAPI.get('/products').then((r) => {
+            if (isMounted && r.data?.success) {
+              const list = r.data.products || [];
+              setCatalog(list);
+              saveLocalCatalog(list);
+            }
+          }).catch(() => {});
         });
 
         activeSocket.on('notification:new', (notif) => {
@@ -805,6 +822,8 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         </TouchableOpacity>
       )}
 
+      {/* Scrollable Content Region with Auto-Hiding Scrollbar */}
+      <View style={{ flex: 1 }}>
       {/* ========================================================================= */}
       {/* TAB 1: WHOLESALE CATALOG (VIRTUALIZED FLATLIST 60FPS) */}
       {/* ========================================================================= */}
@@ -815,15 +834,12 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
           keyExtractor={(item) => item._id}
           numColumns={2}
           columnWrapperStyle={styles.catalogColumnWrapper}
-          contentContainerStyle={[
-            styles.catalogListContent,
-            cartSkuCount > 0 && { paddingBottom: 130 },
-          ]}
+          contentContainerStyle={styles.catalogListContent}
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={5}
           removeClippedSubviews={Platform.OS === 'android'}
-          showsVerticalScrollIndicator={false}
+          {...scrollbar.scrollHandlers}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -940,7 +956,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
       {/* TAB 2: WHOLESALE CART & CHECKOUT */}
       {/* ========================================================================= */}
       {activeTab === 'CART' && (
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.scrollContent} {...scrollbar.scrollHandlers}>
           <View style={styles.cartHeaderRow}>
             <View>
               <Text style={styles.sectionHeader}>{t.cartSummary || 'Order Cart & Checkout'}</Text>
@@ -1092,7 +1108,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
               tintColor="#38bdf8"
             />
           }
-          showsVerticalScrollIndicator={false}
+          {...scrollbar.scrollHandlers}
         >
           <Text style={styles.sectionHeader}>{t.ordersHistory} ({orders.length}):</Text>
 
@@ -1213,7 +1229,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
               tintColor="#38bdf8"
             />
           }
-          showsVerticalScrollIndicator={false}
+          {...scrollbar.scrollHandlers}
         >
           <Text style={styles.sectionHeader}>{t.profileTitle || 'My Account & All-in-One Hub'}</Text>
 
@@ -1423,8 +1439,10 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
           </TouchableOpacity>
         </ScrollView>
       )}
+      <AutoHideScrollbar {...scrollbar.scrollbarProps} />
+      </View>
 
-      {/* Floating Review Cart Bottom Bar (When in CATALOG tab with items in cart) */}
+      {/* Review Cart Bottom Bar (normal flex flow above Bottom Nav Bar — never overlaps) */}
       {activeTab === 'CATALOG' && cartSkuCount > 0 && (
         <View style={styles.floatingCartBar}>
           <View>
@@ -1698,11 +1716,11 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 14,
-    paddingBottom: 85,
+    paddingBottom: 26,
   },
   catalogListContent: {
     padding: 12,
-    paddingBottom: 85,
+    paddingBottom: 26,
   },
   catalogColumnWrapper: {
     justifyContent: 'space-between',
@@ -2277,10 +2295,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   floatingCartBar: {
-    position: 'absolute',
-    bottom: 60,
-    left: 0,
-    right: 0,
     backgroundColor: '#0f172a',
     borderTopWidth: 1,
     borderTopColor: '#1e293b',
@@ -2289,7 +2303,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    zIndex: 99,
   },
   cartBarLabel: {
     fontSize: 11,
@@ -2315,19 +2328,15 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   bottomNavBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 60,
-    paddingBottom: Platform.OS === 'ios' ? 12 : 6,
+    minHeight: 60,
+    paddingTop: 6,
+    paddingBottom: 6,
     backgroundColor: '#090d16',
     borderTopWidth: 1,
     borderTopColor: '#1e293b',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    zIndex: 100,
   },
   navItem: {
     alignItems: 'center',

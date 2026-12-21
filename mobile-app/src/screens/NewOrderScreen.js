@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { mobileAPI } from '../config/api';
 import { ImageZoomModal } from '../components/ImageZoomModal';
+import { AutoHideScrollbar, useAutoHideScrollbar } from '../components/AutoHideScrollbar';
 import {
   queueOfflineOrder,
   saveLocalCatalog,
@@ -189,6 +190,7 @@ const OrderProductCard = React.memo(
 );
 
 export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
+  const scrollbar = useAutoHideScrollbar();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -463,18 +465,19 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
       </View>
 
       {/* Virtualized 2-Column Catalog FlatList */}
+      <View style={{ flex: 1 }}>
       <FlatList
         data={filteredProducts}
         renderItem={renderCatalogItem}
         keyExtractor={(item) => item._id}
         numColumns={2}
         columnWrapperStyle={styles.catalogColumnWrapper}
-        contentContainerStyle={[styles.catalogListContent, { paddingBottom: 110 }]}
+        contentContainerStyle={styles.catalogListContent}
         initialNumToRender={8}
         maxToRenderPerBatch={8}
         windowSize={5}
         removeClippedSubviews={Platform.OS === 'android'}
-        showsVerticalScrollIndicator={false}
+        {...scrollbar.scrollHandlers}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -591,6 +594,8 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
           )
         }
       />
+      <AutoHideScrollbar {...scrollbar.scrollbarProps} />
+      </View>
 
       {/* Bottom Cart Drawer Bar */}
       <View style={styles.footer}>
@@ -665,7 +670,7 @@ const styles = StyleSheet.create({
   },
   catalogListContent: {
     padding: 12,
-    paddingBottom: 110,
+    paddingBottom: 26,
   },
   catalogColumnWrapper: {
     justifyContent: 'space-between',
@@ -1026,20 +1031,14 @@ const styles = StyleSheet.create({
     borderColor: '#1e293b',
   },
   footer: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: '#0f172a',
     borderTopWidth: 1,
     borderTopColor: '#1e293b',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    zIndex: 99,
   },
   footerLabel: {
     fontSize: 11,

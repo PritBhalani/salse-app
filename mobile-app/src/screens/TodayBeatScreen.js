@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { mobileAPI } from '../config/api';
 import { ImageZoomModal } from '../components/ImageZoomModal';
+import { AutoHideScrollbar, useAutoHideScrollbar } from '../components/AutoHideScrollbar';
 import {
   saveLocalCatalog,
   getLocalCatalog,
@@ -346,7 +347,12 @@ export const TodayBeatScreen = ({
   onOpenRegisterShop,
   onLogout,
 }) => {
+  const scrollbar = useAutoHideScrollbar();
   const [activeTab, setActiveTab] = useState('BEAT'); // 'BEAT', 'CATALOG', 'PHONE_SEARCH', 'COLLECTIONS', 'KPIS'
+
+  useEffect(() => {
+    scrollbar.reset();
+  }, [activeTab]);
   const [allRoutes, setAllRoutes] = useState([]);
   const [routeData, setRouteData] = useState(null);
   const [selectedRouteId, setSelectedRouteId] = useState(null);
@@ -780,6 +786,8 @@ export const TodayBeatScreen = ({
         </TouchableOpacity>
       )}
 
+      {/* Scrollable Content Region with Auto-Hiding Scrollbar */}
+      <View style={{ flex: 1 }}>
       {/* ========================================================================= */}
       {/* TAB 1: TODAY BEAT ROUTE & SHOPS */}
       {/* ========================================================================= */}
@@ -787,7 +795,7 @@ export const TodayBeatScreen = ({
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#38bdf8" />}
-          showsVerticalScrollIndicator={false}
+          {...scrollbar.scrollHandlers}
         >
           {/* Multi-Beat Switcher */}
           {allRoutes.length > 1 && (
@@ -955,15 +963,12 @@ export const TodayBeatScreen = ({
           keyExtractor={(item) => item._id}
           numColumns={2}
           columnWrapperStyle={styles.catalogColumnWrapper}
-          contentContainerStyle={[
-            styles.catalogListContent,
-            cartSkuCount > 0 && { paddingBottom: 130 },
-          ]}
+          contentContainerStyle={styles.catalogListContent}
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={5}
           removeClippedSubviews={Platform.OS === 'android'}
-          showsVerticalScrollIndicator={false}
+          {...scrollbar.scrollHandlers}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#38bdf8" />
           }
@@ -1057,7 +1062,7 @@ export const TodayBeatScreen = ({
       {activeTab === 'PHONE_SEARCH' && (
         <ScrollView
           contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
+          {...scrollbar.scrollHandlers}
         >
           <View style={styles.phoneOrderHeader}>
             <Text style={styles.phoneOrderTitle}>📞 Remote Phone Order & Calling Sheet</Text>
@@ -1140,7 +1145,7 @@ export const TodayBeatScreen = ({
       {activeTab === 'COLLECTIONS' && (
         <ScrollView
           contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
+          {...scrollbar.scrollHandlers}
         >
           <View style={styles.collectionsHeaderCard}>
             <Text style={styles.collectionsCardLabel}>TODAY'S CASH IN HAND</Text>
@@ -1181,7 +1186,7 @@ export const TodayBeatScreen = ({
       {activeTab === 'KPIS' && (
         <ScrollView
           contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
+          {...scrollbar.scrollHandlers}
         >
           <View style={styles.kpiCard}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -1227,8 +1232,10 @@ export const TodayBeatScreen = ({
           </View>
         </ScrollView>
       )}
+      <AutoHideScrollbar {...scrollbar.scrollbarProps} />
+      </View>
 
-      {/* Floating Bottom Cart Bar */}
+      {/* Bottom Cart Bar (normal flex flow above Bottom Nav Bar — never overlaps) */}
       {activeTab === 'CATALOG' && cartSkuCount > 0 && (
         <View style={styles.floatingCartBar}>
           <View>
@@ -1461,11 +1468,11 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 14,
-    paddingBottom: 85,
+    paddingBottom: 26,
   },
   catalogListContent: {
     padding: 12,
-    paddingBottom: 85,
+    paddingBottom: 26,
   },
   catalogColumnWrapper: {
     justifyContent: 'space-between',
@@ -2390,12 +2397,10 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   floatingCartBar: {
-    position: 'absolute',
-    bottom: 66,
-    left: 12,
-    right: 12,
+    marginHorizontal: 10,
+    marginVertical: 6,
     backgroundColor: '#0284c7',
-    borderRadius: 16,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#38bdf8',
     paddingHorizontal: 14,
@@ -2403,11 +2408,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    elevation: 10,
+    elevation: 6,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.5,
-    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
   },
   cartBarLabel: {
     fontSize: 11,
@@ -2431,18 +2436,15 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   bottomNavBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 58,
+    minHeight: 58,
     backgroundColor: '#0f172a',
     borderTopWidth: 1,
     borderTopColor: '#1e293b',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    paddingBottom: Platform.OS === 'ios' ? 12 : 2,
+    paddingTop: 6,
+    paddingBottom: 6,
     elevation: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: -2 },

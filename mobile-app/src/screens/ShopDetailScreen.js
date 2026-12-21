@@ -13,8 +13,10 @@ import {
   Alert,
 } from 'react-native';
 import { mobileAPI } from '../config/api';
+import { AutoHideScrollbar, useAutoHideScrollbar } from '../components/AutoHideScrollbar';
 
 export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment }) => {
+  const scrollbar = useAutoHideScrollbar();
   const [shopData, setShopData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -190,8 +192,10 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
         </TouchableOpacity>
       </View>
 
+      <View style={{ flex: 1 }}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
+        {...scrollbar.scrollHandlers}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -444,6 +448,8 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
           )
         )}
       </ScrollView>
+      <AutoHideScrollbar {...scrollbar.scrollbarProps} />
+      </View>
 
       {/* Edit Shop Modal */}
       <Modal visible={editModalVisible} animationType="slide" transparent>

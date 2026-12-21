@@ -11,8 +11,10 @@ import {
   Linking,
 } from 'react-native';
 import { mobileAPI } from '../config/api';
+import { AutoHideScrollbar, useAutoHideScrollbar } from '../components/AutoHideScrollbar';
 
 export const CollectPaymentScreen = ({ shop, onBack, onPaymentSuccess }) => {
+  const scrollbar = useAutoHideScrollbar();
   const [collectionChannel, setCollectionChannel] = useState('IN_PERSON_BEAT'); // 'IN_PERSON_BEAT' | 'PHONE_COLLECTION'
   const billType = 'GST'; // Unified ledger
   const [amount, setAmount] = useState('');
@@ -98,7 +100,8 @@ export const CollectPaymentScreen = ({ shop, onBack, onPaymentSuccess }) => {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
+      <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" {...scrollbar.scrollHandlers}>
         {/* Collection Channel Switcher (Simulator Style) */}
         <View style={styles.channelCard}>
           <Text style={styles.sectionLabel}>Collection Channel:</Text>
@@ -276,6 +279,8 @@ export const CollectPaymentScreen = ({ shop, onBack, onPaymentSuccess }) => {
           )}
         </TouchableOpacity>
       </ScrollView>
+      <AutoHideScrollbar {...scrollbar.scrollbarProps} />
+      </View>
     </View>
   );
 };

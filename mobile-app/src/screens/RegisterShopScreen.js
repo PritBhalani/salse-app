@@ -11,8 +11,10 @@ import {
   Linking,
 } from 'react-native';
 import { mobileAPI } from '../config/api';
+import { AutoHideScrollbar, useAutoHideScrollbar } from '../components/AutoHideScrollbar';
 
 export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
+  const scrollbar = useAutoHideScrollbar();
   const [shopName, setShopName] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [phone, setPhone] = useState('');
@@ -93,7 +95,8 @@ export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={styles.scrollContent} {...scrollbar.scrollHandlers}>
         {createdCredentials ? (
           <View style={styles.successCard}>
             <View style={styles.successBadge}>
@@ -257,6 +260,8 @@ export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
           </>
         )}
       </ScrollView>
+      <AutoHideScrollbar {...scrollbar.scrollbarProps} />
+      </View>
     </View>
   );
 };

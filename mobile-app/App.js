@@ -1,6 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { StatusBar, StyleSheet, View, Platform, ActivityIndicator, Alert, AppState } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import {
+  StatusBar,
+  StyleSheet,
+  View,
+  Platform,
+  ActivityIndicator,
+  Alert,
+  AppState,
+  Dimensions,
+  useWindowDimensions,
+} from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Updates from 'expo-updates';
 import { setAuthToken, setDeviceId } from './src/config/api';
 import { getUserSession, clearUserSession, getOrCreateInstallDeviceId } from './src/utils/offlineSync';
@@ -14,6 +24,53 @@ import { NewOrderScreen } from './src/screens/NewOrderScreen';
 import { CollectPaymentScreen } from './src/screens/CollectPaymentScreen';
 import { RegisterShopScreen } from './src/screens/RegisterShopScreen';
 import { ShopOwnerHomeScreen } from './src/screens/ShopOwnerHomeScreen';
+
+function SafeShell({ children, centered = false }) {
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+
+  let topPad = insets.top;
+  let bottomPad = insets.bottom;
+
+  if (Platform.OS === 'android') {
+    const statusHeight = StatusBar.currentHeight || 0;
+    topPad = Math.max(insets.top, statusHeight);
+
+    const screenHeight = Dimensions.get('screen').height || height;
+    const screenGap = Math.max(0, screenHeight - height - topPad);
+    const shortestSide = Math.min(width, height);
+    const isTablet = shortestSide >= 600;
+
+    if (insets.bottom > 0) {
+      // Exact native inset (covers gesture bar, 3-button nav bar, and reported taskbar)
+      bottomPad = insets.bottom;
+    } else if (screenGap >= 20) {
+      // Window was already resized by OS above the navigation bar (non-edge-to-edge)
+      bottomPad = 0;
+    } else {
+      // Edge-to-edge fallback for Samsung One UI persistent taskbar & OEMs reporting 0 inset
+      bottomPad = isTablet ? 56 : 16;
+    }
+  }
+
+  return (
+    <View
+      style={[
+        styles.safeArea,
+        {
+          paddingTop: topPad,
+          paddingBottom: bottomPad,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+        centered && { alignItems: 'center', justifyContent: 'center' },
+      ]}
+    >
+      <StatusBar barStyle="light-content" backgroundColor="#090d16" translucent />
+      {children}
+    </View>
+  );
+}
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState(null);
@@ -115,10 +172,9 @@ export default function App() {
   if (initializingSession) {
     return (
       <SafeAreaProvider>
-        <SafeAreaView style={[styles.safeArea, { alignItems: 'center', justifyContent: 'center' }]} edges={['top', 'bottom', 'left', 'right']}>
-          <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+        <SafeShell centered>
           <ActivityIndicator size="large" color="#0284c7" />
-        </SafeAreaView>
+        </SafeShell>
       </SafeAreaProvider>
     );
   }
@@ -126,19 +182,16 @@ export default function App() {
   if (!currentUser) {
     return (
       <SafeAreaProvider>
-        <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
-          <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+        <SafeShell>
           <LoginScreen onLoginSuccess={handleLoginSuccess} />
-        </SafeAreaView>
+        </SafeShell>
       </SafeAreaProvider>
     );
   }
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
-        <StatusBar barStyle="light-content" backgroundColor="#090d16" />
-
+      <SafeShell>
       {currentUser.role === 'SHOP_OWNER' ? (
         <ShopOwnerHomeScreen user={currentUser} onLogout={handleLogout} />
       ) : (
@@ -188,7 +241,7 @@ export default function App() {
           )}
         </View>
       )}
-      </SafeAreaView>
+      </SafeShell>
     </SafeAreaProvider>
   );
 }
