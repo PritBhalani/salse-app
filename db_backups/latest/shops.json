@@ -24,5 +24,58 @@
     "createdAt": "2026-12-15T17:57:33.532Z",
     "updatedAt": "2026-12-15T18:01:24.644Z",
     "__v": 0
+  },
+  {
+    "_id": "6b21c3406f46a1724301a5d2",
+    "shopName": "prit",
+    "ownerName": "prit",
+    "phone": "7573864802",
+    "altPhone": "",
+    "city": "Morbi",
+    "address": "any",
+    "location": {
+      "latitude": 22.8123,
+      "longitude": 70.8354
+    },
+    "routeId": null,
+    "gstNumber": "",
+    "gstBalance": 58.39,
+    "nonGstBalance": 0,
+    "creditLimit": 150000,
+    "onboardedBy": "6aa57ec376a18b01d0018144",
+    "assignedSalesmen": [],
+    "isActive": true,
+    "deletedAt": null,
+    "deletedBy": null,
+    "createdAt": "2026-12-15T22:46:24.374Z",
+    "updatedAt": "2026-12-15T23:07:44.829Z",
+    "__v": 0,
+    "lastVisitedAt": "2026-12-15T23:07:44.828Z"
+  },
+  {
+    "_id": "6b22085ca5b363e7ad4b7448",
+    "shopName": "Olive tradelink",
+    "ownerName": "Karan",
+    "phone": "9726729234",
+    "altPhone": "",
+    "city": "Rajkot",
+    "address": "Rajkot",
+    "location": {
+      "latitude": 22.8123,
+      "longitude": 70.8354
+    },
+    "routeId": null,
+    "gstNumber": "",
+    "gstBalance": 0,
+    "nonGstBalance": 0,
+    "creditLimit": 150000,
+    "onboardedBy": "6aa57ec376a18b01d0018144",
+    "assignedSalesmen": [],
+    "isActive": true,
+    "deletedAt": null,
+    "deletedBy": null,
+    "createdAt": "2026-12-16T03:41:16.826Z",
+    "updatedAt": "2026-12-16T03:41:16.826Z",
+    "__v": 0
   }
 ]

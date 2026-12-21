@@ -1,1 +1,47 @@
-[]
+[
+  {
+    "_id": "6b21c840209718c497dd28e5",
+    "orderNumber": "ORD-2026-0004",
+    "shop": "6b21c3406f46a1724301a5d2",
+    "salesman": "6b21c3406f46a1724301a5d5",
+    "billType": "GST",
+    "items": [
+      {
+        "product": "6b20f219bf75c00c23164150",
+        "name": "0II\" UPVC STEP OVER BEND",
+        "variantName": "",
+        "sku": "SKU-241027",
+        "quantity": 2,
+        "boxCount": 2,
+        "price": 20.65,
+        "gstPercentage": 18,
+        "gstAmount": 0,
+        "subtotal": 41.3,
+        "_id": "6b21c840209718c497dd28e6"
+      },
+      {
+        "product": "6b20ee9ebf75c00c231640c2",
+        "name": "0II\" UPVC THREAD BEND",
+        "variantName": "",
+        "sku": "SKU-350481",
+        "quantity": 1,
+        "boxCount": 1,
+        "price": 17.09,
+        "gstPercentage": 18,
+        "gstAmount": 0,
+        "subtotal": 17.09,
+        "_id": "6b21c840209718c497dd28e7"
+      }
+    ],
+    "subtotal": 58.39,
+    "gstTotal": 0,
+    "totalAmount": 58.39,
+    "status": "PENDING",
+    "dispatchNotes": "Direct Order from Shop Owner Mobile App",
+    "orderChannel": "DIRECT_REORDER",
+    "isWithoutVisit": false,
+    "createdAt": "2026-12-15T23:07:44.586Z",
+    "updatedAt": "2026-12-15T23:07:44.586Z",
+    "__v": 0
+  }
+]
