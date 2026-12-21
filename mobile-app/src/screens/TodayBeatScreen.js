@@ -17,6 +17,7 @@ import {
 import { mobileAPI } from '../config/api';
 import { ImageZoomModal } from '../components/ImageZoomModal';
 import { AutoHideScrollbar, useAutoHideScrollbar } from '../components/AutoHideScrollbar';
+import { useCatalogImagePrefetch } from '../utils/imagePrefetcher';
 import {
   saveLocalCatalog,
   getLocalCatalog,
@@ -68,9 +69,11 @@ const GridProductCard = React.memo(
         >
           {product.imageUrl ? (
             <Image
-              source={{ uri: product.imageUrl }}
+              source={{ uri: product.imageUrl, cache: 'force-cache' }}
               style={styles.gridImage}
               resizeMode="cover"
+              fadeDuration={0}
+              progressiveRenderingEnabled
             />
           ) : (
             <View style={styles.imagePlaceholder}>
@@ -552,6 +555,8 @@ export const TodayBeatScreen = ({
     });
   }, [products, catalogSearch, selectedCategory]);
 
+  const { viewabilityConfig, onViewableItemsChanged } = useCatalogImagePrefetch(filteredProducts);
+
   const phoneSearchResults = useMemo(() => {
     const q = phoneSearchQuery.trim().toLowerCase();
     if (!q) return shops;
@@ -964,10 +969,13 @@ export const TodayBeatScreen = ({
           numColumns={2}
           columnWrapperStyle={styles.catalogColumnWrapper}
           contentContainerStyle={styles.catalogListContent}
-          initialNumToRender={8}
-          maxToRenderPerBatch={8}
-          windowSize={5}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          updateCellsBatchingPeriod={40}
+          windowSize={9}
           removeClippedSubviews={Platform.OS === 'android'}
+          viewabilityConfig={viewabilityConfig}
+          onViewableItemsChanged={onViewableItemsChanged}
           {...scrollbar.scrollHandlers}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#38bdf8" />

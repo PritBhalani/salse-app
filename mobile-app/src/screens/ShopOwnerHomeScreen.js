@@ -20,6 +20,7 @@ import * as Notifications from 'expo-notifications';
 import { BASE_URL, mobileAPI } from '../config/api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AutoHideScrollbar, useAutoHideScrollbar } from '../components/AutoHideScrollbar';
+import { useCatalogImagePrefetch } from '../utils/imagePrefetcher';
 import { getLocalCatalog, getUserSession, saveLocalCatalog } from '../utils/offlineSync';
 import { getSavedLanguage, LANGUAGES, saveLanguage, SHOP_STRINGS } from '../utils/shopTranslations';
 import { getMergedFilterOptions, matchesNormalizedField } from '../utils/catalogFilter';
@@ -74,7 +75,13 @@ const RetailerProductCard = React.memo(
             }}
           >
             {product.imageUrl ? (
-              <Image source={{ uri: product.imageUrl }} style={styles.gridImage} resizeMode="cover" />
+              <Image
+                source={{ uri: product.imageUrl, cache: 'force-cache' }}
+                style={styles.gridImage}
+                resizeMode="cover"
+                fadeDuration={0}
+                progressiveRenderingEnabled
+              />
             ) : (
               <View style={styles.imagePlaceholder}>
                 <Text style={styles.placeholderEmoji}>📦</Text>
@@ -729,6 +736,8 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
     return list;
   }, [catalog, catalogSearch, selectedCategory, newArrivalsOnly]);
 
+  const { viewabilityConfig, onViewableItemsChanged } = useCatalogImagePrefetch(filteredCatalog);
+
   const renderCatalogItem = useCallback(
     ({ item }) => {
       const hasVars = Boolean(item.hasVariants && item.variants?.length > 0);
@@ -835,10 +844,13 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
           numColumns={2}
           columnWrapperStyle={styles.catalogColumnWrapper}
           contentContainerStyle={styles.catalogListContent}
-          initialNumToRender={8}
-          maxToRenderPerBatch={8}
-          windowSize={5}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          updateCellsBatchingPeriod={40}
+          windowSize={9}
           removeClippedSubviews={Platform.OS === 'android'}
+          viewabilityConfig={viewabilityConfig}
+          onViewableItemsChanged={onViewableItemsChanged}
           {...scrollbar.scrollHandlers}
           refreshControl={
             <RefreshControl
