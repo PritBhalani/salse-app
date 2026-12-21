@@ -15,6 +15,7 @@ import {
 import { mobileAPI } from '../config/api';
 import { LANGUAGES } from '../utils/shopTranslations';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getLocalizedProductName } from '../utils/shopTranslations';
 
 const formatPhoneForWa = (raw) => {
   const digits = String(raw || '').replace(/[^0-9]/g, '');
@@ -198,6 +199,7 @@ export const CartCheckoutModal = ({
 export const ProductDetailModal = ({
   visible,
   product,
+  lang = 'en',
   selectedVarIdx,
   onSelectVariant,
   qtyInCart,
@@ -208,6 +210,7 @@ export const ProductDetailModal = ({
   const insets = useSafeAreaInsets();
   if (!product) return null;
 
+  const displayName = getLocalizedProductName(product, lang);
   const hasVars = Boolean(product.hasVariants && product.variants?.length > 0);
   const currentIdx = selectedVarIdx ?? 0;
   const activeVar = hasVars ? product.variants[currentIdx] || product.variants[0] : null;
@@ -222,7 +225,7 @@ export const ProductDetailModal = ({
           <View style={styles.sheetHeader}>
             <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={styles.sheetTitle} numberOfLines={2}>
-                {product.name}
+                {displayName}
               </Text>
               <Text style={styles.sheetSub}>
                 {product.brand || 'Wholesale'} • {product.category || 'Catalog'}
@@ -243,7 +246,7 @@ export const ProductDetailModal = ({
                   onClose();
                   onZoomPhoto({
                     url: product.imageUrl,
-                    name: product.name,
+                    name: displayName,
                     brand: product.brand,
                     price,
                   });

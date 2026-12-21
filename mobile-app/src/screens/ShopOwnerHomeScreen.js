@@ -22,7 +22,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AutoHideScrollbar, useAutoHideScrollbar } from '../components/AutoHideScrollbar';
 import { useCatalogImagePrefetch } from '../utils/imagePrefetcher';
 import { getLocalCatalog, getUserSession, saveLocalCatalog } from '../utils/offlineSync';
-import { getSavedLanguage, LANGUAGES, saveLanguage, SHOP_STRINGS } from '../utils/shopTranslations';
+import {
+  getSavedLanguage,
+  getLocalizedProductName,
+  LANGUAGES,
+  saveLanguage,
+  SHOP_STRINGS,
+} from '../utils/shopTranslations';
 import { getMergedFilterOptions, matchesNormalizedField } from '../utils/catalogFilter';
 import { ImageZoomModal } from '../components/ImageZoomModal';
 import {
@@ -39,6 +45,7 @@ import {
 const RetailerProductCard = React.memo(
   ({
     product,
+    lang,
     selectedVarIdx,
     onSelectVariant,
     qtyInCart,
@@ -47,6 +54,7 @@ const RetailerProductCard = React.memo(
     onZoomPhoto,
     onOpenDetail,
   }) => {
+    const displayName = getLocalizedProductName(product, lang);
     const hasVars = Boolean(product.hasVariants && product.variants?.length > 0);
     const currentVarIdx = selectedVarIdx ?? 0;
     const activeVar = hasVars ? product.variants[currentVarIdx] || product.variants[0] : null;
@@ -67,7 +75,7 @@ const RetailerProductCard = React.memo(
               if (product.imageUrl) {
                 onZoomPhoto({
                   url: product.imageUrl,
-                  name: product.name,
+                  name: displayName,
                   brand: product.brand,
                   price: activePrice || product.basePrice,
                 });
@@ -99,7 +107,7 @@ const RetailerProductCard = React.memo(
           {/* Title & Category (tap to open details) */}
           <TouchableOpacity activeOpacity={0.7} onPress={() => onOpenDetail(product)}>
             <Text style={styles.gridProdName} numberOfLines={2}>
-              {product.name}
+              {displayName}
             </Text>
             <Text style={styles.gridProdCategory} numberOfLines={1}>
               {product.category || 'Hardware'} • Details →
@@ -718,6 +726,8 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
       const matchesSearch =
         !q ||
         p.name?.toLowerCase().includes(q) ||
+        p.nameGu?.toLowerCase().includes(q) ||
+        p.nameHi?.toLowerCase().includes(q) ||
         p.brand?.toLowerCase().includes(q) ||
         p.category?.toLowerCase().includes(q) ||
         p.sku?.toLowerCase().includes(q);
@@ -749,6 +759,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
       return (
         <RetailerProductCard
           product={item}
+          lang={lang}
           selectedVarIdx={currentVarIdx}
           onSelectVariant={handleSelectVariant}
           qtyInCart={qtyInCart}
@@ -759,7 +770,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         />
       );
     },
-    [selectedVariants, cart, handleSelectVariant, handleUpdateCart, handleSetDirectQuantity]
+    [lang, selectedVariants, cart, handleSelectVariant, handleUpdateCart, handleSetDirectQuantity]
   );
 
   return (
@@ -936,7 +947,9 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                       return (
                         <View key={fp._id} style={styles.frequentCard}>
                           <TouchableOpacity onPress={() => setDetailProduct(fp)} activeOpacity={0.75}>
-                            <Text style={styles.frequentName} numberOfLines={1}>{fp.name}</Text>
+                            <Text style={styles.frequentName} numberOfLines={1}>
+                              {getLocalizedProductName(fp, lang)}
+                            </Text>
                             <Text style={styles.frequentMeta}>₹{fpPrice} • Box {fpBox}</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
@@ -1015,7 +1028,9 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                   <View key={itemKey} style={styles.cartItemCard}>
                     <View style={{ flex: 1, paddingRight: 10 }}>
                       <Text style={styles.cartItemName} numberOfLines={2}>
-                        {item.productName}
+                        {catalogById[item.productId]
+                          ? getLocalizedProductName(catalogById[item.productId], lang)
+                          : item.productName}
                       </Text>
                       {item.variantName ? (
                         <Text style={styles.cartItemVariant}>{item.variantName}</Text>
@@ -1532,6 +1547,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
       <ProductDetailModal
         visible={!!detailProduct}
         product={detailProduct}
+        lang={lang}
         selectedVarIdx={detailProduct ? selectedVariants[detailProduct._id] : 0}
         onSelectVariant={handleSelectVariant}
         qtyInCart={(() => {

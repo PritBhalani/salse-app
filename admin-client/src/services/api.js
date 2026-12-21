@@ -67,6 +67,7 @@ export const productsAPI = {
   delete: (id) => api.delete(`/products/${id}`),
   restore: (id) => api.patch(`/products/${id}/restore`),
   reorder: (items, options = {}) => api.put('/products/reorder', { items, ...options }),
+  autoTranslate: (payload) => api.post('/products/auto-translate', payload),
 };
 
 export const categoriesAPI = {

@@ -9,13 +9,15 @@ import {
   deleteProduct,
   restoreProduct,
   reorderProducts,
+  autoTranslateProducts,
 } from '../controllers/productController.js';
 import { protect, authorize } from '../middleware/auth.js';
 
 const router = express.Router();
 
-// Must come before /:id so Express doesn't treat "reorder" as a product ID
+// Must come before /:id so Express doesn't treat them as product IDs
 router.put('/reorder', protect, authorize('ADMIN', 'WAREHOUSE'), reorderProducts);
+router.post('/auto-translate', protect, authorize('ADMIN', 'WAREHOUSE'), autoTranslateProducts);
 
 router
   .route('/')

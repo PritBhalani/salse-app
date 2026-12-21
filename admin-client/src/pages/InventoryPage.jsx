@@ -28,6 +28,7 @@ import {
   FileDown,
   ArrowUpDown,
   Download,
+  Languages,
 } from 'lucide-react';
 import { productsAPI, uploadAPI, categoriesAPI } from '../services/api';
 import { useToast } from '../context/ToastContext';
@@ -80,8 +81,12 @@ export const InventoryPage = () => {
   const fileInputRef = useRef(null);
 
   // Product form with Variant support
+  const [translatingSingle, setTranslatingSingle] = useState(false);
+  const [bulkTranslating, setBulkTranslating] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
+    nameGu: '',
+    nameHi: '',
     category: 'Brass C.P. Fittings',
     brand: 'Jaquar',
     sku: '',
@@ -129,6 +134,71 @@ export const InventoryPage = () => {
     fetchProducts();
     fetchCategories();
   }, []);
+
+  const handleAutoTranslateSingle = async () => {
+    const raw = formData.name?.trim();
+    if (!raw) {
+      toast.warning('Enter the English product name first.', 'Name Required');
+      return;
+    }
+    setTranslatingSingle(true);
+    try {
+      const res = await productsAPI.autoTranslate({ mode: 'single', text: raw, langs: ['gu', 'hi'] });
+      if (res.data?.success) {
+        setFormData((prev) => ({
+          ...prev,
+          nameGu: res.data.nameGu || prev.nameGu,
+          nameHi: res.data.nameHi || prev.nameHi,
+        }));
+        const usedFallback = res.data.sources?.gu === 'glossary' || res.data.sources?.hi === 'glossary';
+        toast.success(
+          usedFallback
+            ? 'Filled using plumbing glossary — review & edit if needed.'
+            : 'Gujarati & Hindi names auto-filled! You can edit them manually.',
+          'Auto-Translated'
+        );
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not auto-translate name.', 'Translation Error');
+    } finally {
+      setTranslatingSingle(false);
+    }
+  };
+
+  const handleBulkAutoTranslate = async () => {
+    const missingCount = products.filter(
+      (p) => !String(p.nameGu || '').trim() || !String(p.nameHi || '').trim()
+    ).length;
+
+    if (missingCount === 0) {
+      toast.info('All products already have Gujarati & Hindi names!', 'Up to Date');
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Auto-translate Gujarati & Hindi names for ${missingCount} product(s) that are missing translations?\n\nExisting manual edits will NOT be overwritten. You can edit any name afterward.`
+      )
+    ) {
+      return;
+    }
+
+    setBulkTranslating(true);
+    try {
+      const res = await productsAPI.autoTranslate({ mode: 'bulk', overwrite: false, langs: ['gu', 'hi'] });
+      if (res.data?.success) {
+        toast.success(
+          `Updated ${res.data.updatedCount} product(s)! (${res.data.onlineCount || 0} online, ${res.data.glossaryCount || 0} glossary fallback)`,
+          'Translations Saved'
+        );
+        await fetchProducts();
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Bulk translation failed.', 'Translation Error');
+    } finally {
+      setBulkTranslating(false);
+    }
+  };
 
   const handleDownloadPhoto = async (product) => {
     const url = product?.imageUrl;
@@ -666,6 +736,8 @@ export const InventoryPage = () => {
     setEditProduct(p);
     setFormData({
       name: p.name || '',
+      nameGu: p.nameGu || '',
+      nameHi: p.nameHi || '',
       category: p.category || (categoriesList[0]?.name || 'Pipes & Fittings'),
       brand: p.brand || '',
       sku: p.sku || '',
@@ -718,6 +790,8 @@ export const InventoryPage = () => {
   const filteredProducts = products.filter((p) => {
     const matchesSearch =
       p.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      p.nameGu?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      p.nameHi?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.brand?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.sku?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       p.category?.toLowerCase().includes(searchQuery.toLowerCase());
@@ -746,6 +820,21 @@ export const InventoryPage = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* Bulk Auto-Translate Missing Gujarati/Hindi Names */}
+          <button
+            onClick={handleBulkAutoTranslate}
+            disabled={bulkTranslating}
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 text-amber-300 border border-amber-500/30 text-xs font-bold transition-all active:scale-95"
+            title="Auto-fill Gujarati & Hindi product names for all missing items (keeps manual edits safe)"
+          >
+            {bulkTranslating ? (
+              <RefreshCw className="w-4 h-4 animate-spin" />
+            ) : (
+              <Languages className="w-4 h-4" />
+            )}
+            <span>{bulkTranslating ? 'Translating...' : 'Translate ગુજ/हिं'}</span>
+          </button>
+
           {/* Drag & Drop Mobile Order Button */}
           <button
             onClick={() => setIsReorderOpen(true)}
@@ -787,6 +876,8 @@ export const InventoryPage = () => {
               setEditProduct(null);
               setFormData({
                 name: '',
+                nameGu: '',
+                nameHi: '',
                 category: selectedCategory !== 'ALL' ? selectedCategory : (categoriesList[0]?.name || 'Brass C.P. Fittings'),
                 brand: '',
                 sku: '',
@@ -965,6 +1056,9 @@ export const InventoryPage = () => {
                       {/* Name & SKU & Variants */}
                       <td className="py-3.5 px-4 max-w-xs">
                         <p className="font-bold text-white text-xs">{p.name}</p>
+                        {p.nameGu && (
+                          <p className="text-[11px] text-amber-300/90 mt-0.5 leading-snug">{p.nameGu}</p>
+                        )}
                         <span className="text-[10px] text-slate-400 font-mono">SKU: {p.sku || 'N/A'}</span>
 
                         {/* Size Variant Chips (Flipkart Style) */}
@@ -1244,7 +1338,22 @@ export const InventoryPage = () => {
 
             <form onSubmit={handleSaveProduct} className="space-y-4 text-xs">
               <div>
-                <label className="block text-slate-300 font-semibold mb-1">Product Description / Master Name *:</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-slate-300 font-semibold">Product Description / Master Name *:</label>
+                  <button
+                    type="button"
+                    onClick={handleAutoTranslateSingle}
+                    disabled={translatingSingle || !formData.name?.trim()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-45 text-amber-300 border border-amber-500/30 text-[10px] font-bold transition-all"
+                  >
+                    {translatingSingle ? (
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3 h-3" />
+                    )}
+                    <span>{translatingSingle ? 'Translating...' : 'Auto-Translate ગુજ/हिं'}</span>
+                  </button>
+                </div>
                 <input
                   type="text"
                   required
@@ -1253,6 +1362,34 @@ export const InventoryPage = () => {
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   className="w-full bg-slate-800 border border-slate-700 text-white rounded-xl p-2.5 focus:outline-none focus:border-sky-500"
                 />
+              </div>
+
+              {/* Optional Gujarati & Hindi Names (editable manually anytime) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+                <div>
+                  <label className="block text-amber-300 font-semibold mb-1 text-[11px]">
+                    ગુજરાતી નામ (Gujarati Name):
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 2&quot; પીવીસી બેન્ડ [10kg]"
+                    value={formData.nameGu}
+                    onChange={(e) => setFormData({ ...formData, nameGu: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 focus:outline-none focus:border-amber-500 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sky-300 font-semibold mb-1 text-[11px]">
+                    हिन्दी नाम (Hindi Name):
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 2&quot; पीवीसी बेंड [10kg]"
+                    value={formData.nameHi}
+                    onChange={(e) => setFormData({ ...formData, nameHi: e.target.value })}
+                    className="w-full bg-slate-900 border border-slate-700 text-white rounded-xl p-2 focus:outline-none focus:border-sky-500 text-xs"
+                  />
+                </div>
               </div>
 
               {/* Direct Photo Upload Section */}

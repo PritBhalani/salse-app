@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { Product } from '../models/Product.js';
 import { Category } from '../models/Category.js';
 import { sendShopOwnerNotification } from '../services/notificationService.js';
+import { translateProductName } from '../utils/translator.js';
 
 // Format image URL so mobile apps (React Native) always receive absolute URLs
 const formatImageUrl = (req, url) => {
@@ -93,6 +94,8 @@ export const getProducts = async (req, res) => {
       const safeSearch = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       filter.$or = [
         { name: { $regex: safeSearch, $options: 'i' } },
+        { nameGu: { $regex: safeSearch, $options: 'i' } },
+        { nameHi: { $regex: safeSearch, $options: 'i' } },
         { sku: { $regex: safeSearch, $options: 'i' } },
         { brand: { $regex: safeSearch, $options: 'i' } },
         { category: { $regex: safeSearch, $options: 'i' } },
@@ -211,6 +214,8 @@ export const createProduct = async (req, res) => {
   try {
     const {
       name,
+      nameGu,
+      nameHi,
       sku,
       category,
       brand,
@@ -267,6 +272,8 @@ export const createProduct = async (req, res) => {
 
     const product = await Product.create({
       name: trimmedName,
+      nameGu: typeof nameGu === 'string' ? nameGu.trim() : '',
+      nameHi: typeof nameHi === 'string' ? nameHi.trim() : '',
       sku: sku || `SKU-${Date.now().toString().slice(-6)}`,
       category: resolvedCategory,
       brand: resolvedBrand,
@@ -588,6 +595,128 @@ export const reorderProducts = async (req, res) => {
         parsedMixGroup !== null
           ? `Saved combined manual order for ${validUpdates.length} product(s).`
           : `Saved manual order for ${validUpdates.length} product(s).`,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Auto-translate product name(s) into Gujarati and/or Hindi
+// @route   POST /api/products/auto-translate
+export const autoTranslateProducts = async (req, res) => {
+  try {
+    const { mode = 'single', text = '', overwrite = false, langs = ['gu', 'hi'] } = req.body || {};
+    const wantGu = Array.isArray(langs) ? langs.includes('gu') : true;
+    const wantHi = Array.isArray(langs) ? langs.includes('hi') : true;
+
+    // 1. Single-product preview mode (used in Add/Edit Product modal)
+    if (mode !== 'bulk') {
+      const cleaned = String(text || '').trim();
+      if (!cleaned) {
+        return res.status(400).json({ success: false, message: 'Product name text is required.' });
+      }
+      const [guRes, hiRes] = await Promise.all([
+        wantGu ? translateProductName(cleaned, 'gu') : Promise.resolve({ text: '', source: 'skip' }),
+        wantHi ? translateProductName(cleaned, 'hi') : Promise.resolve({ text: '', source: 'skip' }),
+      ]);
+      return res.json({
+        success: true,
+        nameGu: guRes.text,
+        nameHi: hiRes.text,
+        sources: { gu: guRes.source, hi: hiRes.source },
+      });
+    }
+
+    // 2. Bulk-fill mode for all existing active products
+    const allProducts = await Product.find({ isActive: { $ne: false } });
+    const targets = allProducts.filter((p) => {
+      const needsGu = wantGu && (overwrite || !String(p.nameGu || '').trim());
+      const needsHi = wantHi && (overwrite || !String(p.nameHi || '').trim());
+      return needsGu || needsHi;
+    });
+
+    if (targets.length === 0) {
+      return res.json({
+        success: true,
+        updatedCount: 0,
+        onlineCount: 0,
+        glossaryCount: 0,
+        message: 'All products already have Gujarati/Hindi names.',
+      });
+    }
+
+    const CONCURRENCY = 5;
+    let updatedCount = 0;
+    let onlineCount = 0;
+    let glossaryCount = 0;
+    const bulkOps = [];
+
+    for (let i = 0; i < targets.length; i += CONCURRENCY) {
+      const batch = targets.slice(i, i + CONCURRENCY);
+      const results = await Promise.all(
+        batch.map(async (p) => {
+          const setDoc = {};
+          let usedOnline = false;
+          let usedGlossary = false;
+
+          if (wantGu && (overwrite || !String(p.nameGu || '').trim())) {
+            const gu = await translateProductName(p.name, 'gu');
+            if (gu.text) {
+              setDoc.nameGu = gu.text;
+              if (gu.source === 'online') usedOnline = true;
+              if (gu.source === 'glossary') usedGlossary = true;
+            }
+          }
+          if (wantHi && (overwrite || !String(p.nameHi || '').trim())) {
+            const hi = await translateProductName(p.name, 'hi');
+            if (hi.text) {
+              setDoc.nameHi = hi.text;
+              if (hi.source === 'online') usedOnline = true;
+              if (hi.source === 'glossary') usedGlossary = true;
+            }
+          }
+          return { id: p._id, setDoc, usedOnline, usedGlossary };
+        })
+      );
+
+      for (const r of results) {
+        if (Object.keys(r.setDoc).length === 0) continue;
+        updatedCount += 1;
+        if (r.usedOnline) onlineCount += 1;
+        if (r.usedGlossary) glossaryCount += 1;
+        bulkOps.push({
+          updateOne: {
+            filter: { _id: r.id },
+            update: { $set: r.setDoc },
+          },
+        });
+      }
+    }
+
+    if (bulkOps.length > 0) {
+      if (typeof Product.bulkWrite === 'function') {
+        await Product.bulkWrite(bulkOps, { ordered: false });
+      } else {
+        await Promise.all(
+          bulkOps.map((op) =>
+            Product.findByIdAndUpdate(op.updateOne.filter._id, op.updateOne.update.$set, { new: true })
+          )
+        );
+      }
+    }
+
+    const io = req.app.get('io');
+    if (io && updatedCount > 0) {
+      io.emit('catalog:reordered', { translated: true, updatedCount, updatedAt: new Date().toISOString() });
+    }
+
+    res.json({
+      success: true,
+      updatedCount,
+      totalChecked: allProducts.length,
+      onlineCount,
+      glossaryCount,
+      message: `Translated ${updatedCount} product(s) successfully.`,
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

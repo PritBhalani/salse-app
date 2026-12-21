@@ -159,3 +159,18 @@ export const saveLanguage = async (code) => {
     }
   } catch {}
 };
+
+/**
+ * Returns the product name in the active app language ('en' | 'gu' | 'hi'),
+ * falling back cleanly to the English master name if a translation isn't saved yet.
+ */
+export const getLocalizedProductName = (product, lang = 'en') => {
+  if (!product) return '';
+  if (lang === 'gu' && String(product.nameGu || '').trim()) {
+    return String(product.nameGu).trim();
+  }
+  if (lang === 'hi' && String(product.nameHi || '').trim()) {
+    return String(product.nameHi).trim();
+  }
+  return String(product.name || '');
+};

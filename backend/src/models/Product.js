@@ -12,6 +12,8 @@ const variantSchema = new mongoose.Schema({
 
 const productSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
+  nameGu: { type: String, default: '', trim: true },
+  nameHi: { type: String, default: '', trim: true },
   sku: { type: String, trim: true },
   category: {
     type: String,
