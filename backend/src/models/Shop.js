@@ -9,8 +9,8 @@ const shopSchema = new mongoose.Schema({
   city: { type: String, required: true, trim: true },
   address: { type: String, required: true },
   location: {
-    latitude: { type: Number, required: true },
-    longitude: { type: Number, required: true },
+    latitude: { type: Number, default: null },
+    longitude: { type: Number, default: null },
   },
   routeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Route', default: null },
   gstNumber: { type: String, trim: true },

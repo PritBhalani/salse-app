@@ -95,7 +95,7 @@ export const CollectPaymentScreen = ({ shop, onBack, onPaymentSuccess }) => {
             💳 Collect Wholesale Payment
           </Text>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {shop.shopName} • {shop.city || 'Morbi'}
+            {shop.shopName}{shop.city ? ` • ${shop.city}` : ''}
           </Text>
         </View>
       </View>

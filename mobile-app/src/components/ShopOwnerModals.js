@@ -59,6 +59,9 @@ export const getOrderItemDisplay = (item, catalogById = {}) => {
 // =========================================================================
 // 1. CART REVIEW & CHECKOUT MODAL
 // =========================================================================
+// Set to true whenever you want to show credit limit warnings inside checkout again
+const SHOW_CREDIT_LIMIT = false;
+
 export const CartCheckoutModal = ({
   visible,
   cartItems,
@@ -156,7 +159,7 @@ export const CartCheckoutModal = ({
             onChangeText={onChangeNotes}
           />
 
-          {exceedsCredit && (
+          {SHOW_CREDIT_LIMIT && exceedsCredit && (
             <View style={styles.warningBox}>
               <Text style={styles.warningText}>⚠️ {t.creditWarning}</Text>
             </View>

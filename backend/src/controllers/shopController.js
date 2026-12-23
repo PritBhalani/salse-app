@@ -151,12 +151,12 @@ export const createShop = async (req, res) => {
       city,
       address,
       location: {
-        latitude: parseFloat(latitude) || 22.812,
-        longitude: parseFloat(longitude) || 70.8236,
+        latitude: Number.isFinite(parseFloat(latitude)) ? parseFloat(latitude) : null,
+        longitude: Number.isFinite(parseFloat(longitude)) ? parseFloat(longitude) : null,
       },
       routeId: routeId || null,
       gstNumber,
-      creditLimit: creditLimit || 150000,
+      creditLimit: Number.isFinite(Number(creditLimit)) && Number(creditLimit) > 0 ? Number(creditLimit) : 0,
       onboardedBy: req.user._id,
       isActive: true,
     });

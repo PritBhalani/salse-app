@@ -12,6 +12,11 @@ import {
 } from 'react-native';
 import { mobileAPI } from '../config/api';
 import { AutoHideScrollbar, useAutoHideScrollbar } from '../components/AutoHideScrollbar';
+import {
+  getCurrentGpsCoords,
+  parseGoogleMapsCoords,
+  isValidCoords,
+} from '../utils/locationHelper';
 
 export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
   const scrollbar = useAutoHideScrollbar();
@@ -19,49 +24,92 @@ export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
   const [ownerName, setOwnerName] = useState('');
   const [phone, setPhone] = useState('');
   const [altPhone, setAltPhone] = useState('');
-  const [city, setCity] = useState('Morbi');
+  const [city, setCity] = useState('');
   const [address, setAddress] = useState('');
   const [gstNumber, setGstNumber] = useState('');
-  const [creditLimit, setCreditLimit] = useState('150000');
-  const [ownerPassword, setOwnerPassword] = useState('shop123');
+  const [creditLimit, setCreditLimit] = useState('');
+  const [ownerPassword, setOwnerPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [createdCredentials, setCreatedCredentials] = useState(null);
+  const [coords, setCoords] = useState(null); // Real live GPS or pasted Maps coords
+  const [pinningGps, setPinningGps] = useState(false);
+  const [mapsLinkInput, setMapsLinkInput] = useState('');
 
-  // Simulated GPS Coordinates
-  const currentCoords = {
-    latitude: 22.8130,
-    longitude: 70.8360,
+  const handleCaptureLiveGps = async () => {
+    setPinningGps(true);
+    try {
+      const live = await getCurrentGpsCoords();
+      setCoords(live);
+      Alert.alert(
+        'Live GPS Captured',
+        `Saved real shop location:\nLat: ${live.latitude}, Lng: ${live.longitude}`
+      );
+    } catch (err) {
+      Alert.alert('GPS Error', err.message || 'Could not capture live GPS location.');
+    } finally {
+      setPinningGps(false);
+    }
+  };
+
+  const handleApplyMapsLink = () => {
+    const parsed = parseGoogleMapsCoords(mapsLinkInput);
+    if (!parsed) {
+      Alert.alert(
+        'Invalid Location',
+        'Paste a Google Maps link or coordinates like "22.3039, 70.8022".'
+      );
+      return;
+    }
+    setCoords(parsed);
+    Alert.alert('Location Applied', `Lat: ${parsed.latitude}, Lng: ${parsed.longitude}`);
   };
 
   const handleRegister = async () => {
-    if (!shopName || !ownerName || !phone || !address) {
-      Alert.alert('Required Fields', 'Please fill in Shop Name, Owner Name, Phone, and Address.');
+    if (!shopName.trim() || !ownerName.trim() || !phone.trim() || !city.trim() || !address.trim()) {
+      Alert.alert(
+        'Required Fields',
+        'Please fill in Shop Name, Owner Name, Phone, City, and Address.'
+      );
       return;
+    }
+
+    const cleanPassword = ownerPassword.trim();
+    if (cleanPassword && cleanPassword.length < 4) {
+      Alert.alert('Password Too Short', 'Please enter at least 4 characters (or leave blank to use last 6 digits of phone).');
+      return;
+    }
+
+    // Also auto-parse a pasted Google Maps link if user forgot to tap Apply
+    let finalCoords = coords;
+    if (!finalCoords && mapsLinkInput.trim()) {
+      finalCoords = parseGoogleMapsCoords(mapsLinkInput);
     }
 
     setSubmitting(true);
     try {
       const res = await mobileAPI.post('/shops', {
-        shopName,
-        ownerName,
-        phone,
-        altPhone: altPhone || undefined,
-        city,
-        address,
-        latitude: currentCoords.latitude,
-        longitude: currentCoords.longitude,
-        gstNumber: gstNumber || undefined,
-        creditLimit: parseFloat(creditLimit) || 150000,
-        ownerPassword: ownerPassword || 'shop123',
+        shopName: shopName.trim(),
+        ownerName: ownerName.trim(),
+        phone: phone.trim(),
+        altPhone: altPhone.trim() || undefined,
+        city: city.trim(),
+        address: address.trim(),
+        latitude: finalCoords && isValidCoords(finalCoords.latitude, finalCoords.longitude) ? finalCoords.latitude : null,
+        longitude: finalCoords && isValidCoords(finalCoords.latitude, finalCoords.longitude) ? finalCoords.longitude : null,
+        gstNumber: gstNumber.trim() || undefined,
+        creditLimit: creditLimit.trim() ? parseFloat(creditLimit) || 0 : 0,
+        ownerPassword: cleanPassword || undefined,
       });
 
       if (res.data.success) {
-        setCreatedCredentials(res.data.credentials || {
-          phone,
-          password: ownerPassword || 'shop123',
-          shopName,
-          ownerName,
-        });
+        setCreatedCredentials(
+          res.data.credentials || {
+            phone: phone.trim(),
+            password: cleanPassword || phone.trim().slice(-6),
+            shopName: shopName.trim(),
+            ownerName: ownerName.trim(),
+          }
+        );
         Alert.alert(
           'Shop Enrolled! 🎉',
           `Shop registered. Credentials created for ${ownerName}.`
@@ -130,14 +178,50 @@ export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
           </View>
         ) : (
           <>
-            {/* GPS Geofence Pin Card */}
-            <View style={styles.gpsCard}>
-              <Text style={styles.gpsIcon}>📍</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.gpsTitle}>Shop Location Pinned Automatically</Text>
-                <Text style={styles.gpsCoords}>
-                  Lat: {currentCoords.latitude.toFixed(4)}, Lng: {currentCoords.longitude.toFixed(4)} (Morbi Market)
-                </Text>
+            {/* Real GPS Geofence Pin Card */}
+            <View style={[styles.gpsCard, { flexDirection: 'column', alignItems: 'stretch', gap: 8 }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <Text style={styles.gpsIcon}>📍</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.gpsTitle}>
+                    {coords ? 'Real Shop GPS Pinned' : 'Pin Real Shop Location (Recommended)'}
+                  </Text>
+                  <Text style={styles.gpsCoords}>
+                    {coords
+                      ? `Lat: ${coords.latitude}, Lng: ${coords.longitude}`
+                      : 'Tap Capture Live GPS at the shop or paste a Google Maps link below.'}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                style={[styles.doneBtn, { marginTop: 0, paddingVertical: 9 }]}
+                onPress={handleCaptureLiveGps}
+                disabled={pinningGps}
+              >
+                {pinningGps ? (
+                  <ActivityIndicator color="#ffffff" size="small" />
+                ) : (
+                  <Text style={styles.doneBtnText}>
+                    {coords ? '🔄 Re-Capture Live GPS' : '📡 Capture Live GPS'}
+                  </Text>
+                )}
+              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                <TextInput
+                  style={[styles.input, { flex: 1, paddingVertical: 8, fontSize: 11 }]}
+                  placeholder="Or paste Google Maps link / lat, lng"
+                  placeholderTextColor="#64748b"
+                  value={mapsLinkInput}
+                  onChangeText={setMapsLinkInput}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <TouchableOpacity
+                  style={{ backgroundColor: '#1e293b', borderWidth: 1, borderColor: '#334155', paddingHorizontal: 10, paddingVertical: 9, borderRadius: 10 }}
+                  onPress={handleApplyMapsLink}
+                >
+                  <Text style={{ color: '#38bdf8', fontSize: 11, fontWeight: 'bold' }}>Apply</Text>
+                </TouchableOpacity>
               </View>
             </View>
 
@@ -192,7 +276,7 @@ export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
                 <Text style={styles.label}>City / Beat Area *</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="Morbi"
+                  placeholder="Enter city name"
                   placeholderTextColor="#64748b"
                   value={city}
                   onChangeText={setCity}
@@ -200,10 +284,10 @@ export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
               </View>
 
               <View style={[styles.inputGroup, { flex: 1 }]}>
-                <Text style={styles.label}>Credit Limit (₹)</Text>
+                <Text style={styles.label}>Credit Limit (Optional)</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="150000"
+                  placeholder="0"
                   placeholderTextColor="#64748b"
                   keyboardType="numeric"
                   value={creditLimit}
@@ -236,10 +320,10 @@ export const RegisterShopScreen = ({ onBack, onRegisterSuccess }) => {
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Set Retailer App Password</Text>
+              <Text style={styles.label}>Set Retailer App Password (Optional)</Text>
               <TextInput
                 style={styles.input}
-                placeholder="shop123"
+                placeholder="Blank = last 6 digits of phone"
                 placeholderTextColor="#64748b"
                 value={ownerPassword}
                 onChangeText={setOwnerPassword}

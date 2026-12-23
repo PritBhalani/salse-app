@@ -7,6 +7,7 @@ const KEYS = {
   AUTH_TOKEN: '@salase_auth_token',
   CATALOG_CACHE: '@salase_catalog_cache',
   SHOPS_CACHE: '@salase_shops_cache',
+  SHOP_PROFILE_CACHE: '@salase_shop_profile_cache',
   ROUTES_CACHE: '@salase_routes_cache',
   OUTBOX_ORDERS: '@salase_outbox_orders',
   OUTBOX_PAYMENTS: '@salase_outbox_payments',
@@ -64,6 +65,7 @@ export const clearUserSession = async () => {
   try {
     await AsyncStorage.removeItem(KEYS.USER_SESSION);
     await AsyncStorage.removeItem(KEYS.AUTH_TOKEN);
+    await AsyncStorage.removeItem(KEYS.SHOP_PROFILE_CACHE);
   } catch (err) {
     console.warn('Error clearing user session:', err.message);
   }
@@ -118,6 +120,30 @@ export const getLocalShops = async () => {
   } catch (err) {
     console.warn('Error reading local shops cache:', err.message);
     return { shops: [], routes: [] };
+  }
+};
+
+export const saveLocalShopProfile = async (shop) => {
+  try {
+    if (shop && shop._id) {
+      await AsyncStorage.setItem(KEYS.SHOP_PROFILE_CACHE, JSON.stringify(shop));
+    }
+  } catch (err) {
+    console.warn('Error caching shop profile:', err.message);
+  }
+};
+
+export const getLocalShopProfile = async (expectedShopId = null) => {
+  try {
+    const raw = await AsyncStorage.getItem(KEYS.SHOP_PROFILE_CACHE);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (expectedShopId && parsed?._id && String(parsed._id) !== String(expectedShopId)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
   }
 };
 

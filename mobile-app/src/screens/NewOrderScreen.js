@@ -24,6 +24,7 @@ import {
   getLocalCatalog,
 } from '../utils/offlineSync';
 import { getMergedFilterOptions, matchesNormalizedField } from '../utils/catalogFilter';
+import { getSavedLanguage, getLocalizedProductName } from '../utils/shopTranslations';
 
 // =========================================================================
 // MEMOIZED HIGH-PERFORMANCE 2-COLUMN ORDER PRODUCT CARD
@@ -31,6 +32,7 @@ import { getMergedFilterOptions, matchesNormalizedField } from '../utils/catalog
 const OrderProductCard = React.memo(
   ({
     product,
+    lang = 'en',
     selectedVarIdx,
     onSelectVariant,
     qtyInCart,
@@ -38,6 +40,7 @@ const OrderProductCard = React.memo(
     onSetDirectQuantity,
     onZoomPhoto,
   }) => {
+    const displayName = getLocalizedProductName(product, lang);
     const hasVars = Boolean(product.hasVariants && product.variants?.length > 0);
     const currentVarIdx = selectedVarIdx ?? 0;
     const activeVar = hasVars ? product.variants[currentVarIdx] || product.variants[0] : null;
@@ -59,7 +62,7 @@ const OrderProductCard = React.memo(
               if (product.imageUrl) {
                 onZoomPhoto({
                   url: product.imageUrl,
-                  name: product.name,
+                  name: displayName,
                   brand: product.brand,
                   price: activePrice,
                 });
@@ -90,7 +93,7 @@ const OrderProductCard = React.memo(
 
           {/* Title & Category */}
           <Text style={styles.gridProdName} numberOfLines={2}>
-            {product.name}
+            {displayName}
           </Text>
           <Text style={styles.gridProdCategory} numberOfLines={1}>
             {product.category || 'Hardware'}
@@ -198,6 +201,11 @@ const OrderProductCard = React.memo(
 
 export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
   const scrollbar = useAutoHideScrollbar();
+  const [lang, setLang] = useState('en');
+
+  useEffect(() => {
+    getSavedLanguage().then(setLang);
+  }, []);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -424,6 +432,8 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
       const matchesSearch =
         !q ||
         p.name?.toLowerCase().includes(q) ||
+        p.nameGu?.toLowerCase().includes(q) ||
+        p.nameHi?.toLowerCase().includes(q) ||
         p.brand?.toLowerCase().includes(q) ||
         p.category?.toLowerCase().includes(q);
       const matchesCategory = matchesNormalizedField(p.category, selectedCategory);
@@ -444,6 +454,7 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
       return (
         <OrderProductCard
           product={item}
+          lang={lang}
           selectedVarIdx={currentVarIdx}
           onSelectVariant={handleSelectVariant}
           qtyInCart={qtyInCart}
@@ -453,7 +464,7 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
         />
       );
     },
-    [selectedVariants, cart, handleSelectVariant, handleUpdateCart, handleSetDirectQuantity]
+    [lang, selectedVariants, cart, handleSelectVariant, handleUpdateCart, handleSetDirectQuantity]
   );
 
   return (
@@ -468,7 +479,7 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
             📸 Wholesale Catalog & Order
           </Text>
           <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {shop.shopName} • {shop.city || 'Morbi'}
+            {shop.shopName}{shop.city ? ` • ${shop.city}` : ''}
           </Text>
         </View>
       </View>
@@ -477,6 +488,7 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
       <View style={{ flex: 1 }}>
       <FlatList
         data={filteredProducts}
+        extraData={{ lang, cart, selectedVariants }}
         renderItem={renderCatalogItem}
         keyExtractor={(item) => item._id}
         numColumns={2}
@@ -540,7 +552,7 @@ export const NewOrderScreen = ({ shop, onBack, onOrderSuccess }) => {
               </View>
               <TextInput
                 style={styles.searchInputField}
-                placeholder="Search CPVC pipes, Jaquar taps, Cera fittings..."
+                placeholder="Search product, brand, or SKU..."
                 placeholderTextColor="#64748b"
                 value={search}
                 onChangeText={setSearch}

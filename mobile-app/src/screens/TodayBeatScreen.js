@@ -18,6 +18,13 @@ import { mobileAPI } from '../config/api';
 import { ImageZoomModal } from '../components/ImageZoomModal';
 import { AutoHideScrollbar, useAutoHideScrollbar } from '../components/AutoHideScrollbar';
 import { useCatalogImagePrefetch } from '../utils/imagePrefetcher';
+import { getCurrentGpsCoords, openShopInGoogleMaps } from '../utils/locationHelper';
+import {
+  getSavedLanguage,
+  getLocalizedProductName,
+  saveLanguage,
+  LANGUAGES,
+} from '../utils/shopTranslations';
 import {
   saveLocalCatalog,
   getLocalCatalog,
@@ -33,6 +40,7 @@ import {
 const GridProductCard = React.memo(
   ({
     product,
+    lang = 'en',
     selectedVarIdx,
     onSelectVariant,
     qtyInCart,
@@ -40,6 +48,7 @@ const GridProductCard = React.memo(
     onSetDirectQuantity,
     onZoomPhoto,
   }) => {
+    const displayName = getLocalizedProductName(product, lang);
     const hasVars = Boolean(product.hasVariants && product.variants?.length > 0);
     const currentVarIdx = selectedVarIdx ?? 0;
     const activeVar = hasVars ? product.variants[currentVarIdx] || product.variants[0] : null;
@@ -60,7 +69,7 @@ const GridProductCard = React.memo(
             if (product.imageUrl) {
               onZoomPhoto({
                 url: product.imageUrl,
-                name: product.name,
+                name: displayName,
                 brand: product.brand,
                 price: activePrice,
               });
@@ -91,7 +100,7 @@ const GridProductCard = React.memo(
 
         {/* Title & Category */}
         <Text style={styles.gridProdName} numberOfLines={2}>
-          {product.name}
+          {displayName}
         </Text>
         <Text style={styles.gridProdCategory} numberOfLines={1}>
           {product.category || 'Hardware'}
@@ -203,9 +212,13 @@ const GridProductCard = React.memo(
   (prev, next) => {
     return (
       prev.product._id === next.product._id &&
+      prev.product.name === next.product.name &&
+      prev.product.nameGu === next.product.nameGu &&
+      prev.product.nameHi === next.product.nameHi &&
       prev.product.basePrice === next.product.basePrice &&
       prev.product.isOutOfStock === next.product.isOutOfStock &&
       prev.product.imageUrl === next.product.imageUrl &&
+      prev.lang === next.lang &&
       prev.selectedVarIdx === next.selectedVarIdx &&
       prev.qtyInCart === next.qtyInCart
     );
@@ -226,8 +239,9 @@ const ShopCard = React.memo(
     onWhatsApp,
     onOpenMap,
   }) => {
-    const distance = shop.distanceMeters !== undefined ? shop.distanceMeters : 45;
-    const isInsideGeofence = distance <= 250;
+    const hasDistance = typeof shop.distanceMeters === 'number' && Number.isFinite(shop.distanceMeters);
+    const distance = hasDistance ? shop.distanceMeters : null;
+    const isInsideGeofence = hasDistance ? distance <= 250 : false;
     const totalDue = (shop.gstBalance || 0) + (shop.nonGstBalance || 0);
 
     return (
@@ -246,34 +260,42 @@ const ShopCard = React.memo(
               )}
             </View>
             <Text style={styles.ownerText} numberOfLines={1}>
-              {shop.ownerName || 'Proprietor'} • {shop.city || 'Morbi'}
+              {shop.ownerName || 'Proprietor'}{shop.city ? ` • ${shop.city}` : ''}
             </Text>
           </View>
-          <View style={styles.cityPill}>
-            <Text style={styles.cityPillText}>{shop.city || 'Morbi'}</Text>
-          </View>
+          {shop.city ? (
+            <View style={styles.cityPill}>
+              <Text style={styles.cityPillText}>{shop.city}</Text>
+            </View>
+          ) : null}
         </View>
 
         {/* GPS Proximity & Map Navigation Row */}
         <View style={styles.proximityRow}>
           <View style={styles.proximityGroup}>
-            <View
-              style={[
-                styles.proximityDot,
-                isInsideGeofence ? styles.dotInside : styles.dotOutside,
-              ]}
-            />
-            <Text
-              style={[
-                styles.proximityDistanceText,
-                isInsideGeofence ? styles.textInside : styles.textOutside,
-              ]}
-            >
-              {distance > 1000 ? `${(distance / 1000).toFixed(1)} km away` : `${distance}m away`}
-            </Text>
-            <Text style={styles.proximityStatusText}>
-              ({isInsideGeofence ? 'At Shop' : 'Off-Site'})
-            </Text>
+            {hasDistance ? (
+              <>
+                <View
+                  style={[
+                    styles.proximityDot,
+                    isInsideGeofence ? styles.dotInside : styles.dotOutside,
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.proximityDistanceText,
+                    isInsideGeofence ? styles.textInside : styles.textOutside,
+                  ]}
+                >
+                  {distance > 1000 ? `${(distance / 1000).toFixed(1)} km away` : `${distance}m away`}
+                </Text>
+                <Text style={styles.proximityStatusText}>
+                  ({isInsideGeofence ? 'At Shop' : 'Off-Site'})
+                </Text>
+              </>
+            ) : (
+              <Text style={styles.proximityStatusText}>📍 Tap Directions for Maps</Text>
+            )}
           </View>
 
           <TouchableOpacity
@@ -352,6 +374,16 @@ export const TodayBeatScreen = ({
 }) => {
   const scrollbar = useAutoHideScrollbar();
   const [activeTab, setActiveTab] = useState('BEAT'); // 'BEAT', 'CATALOG', 'PHONE_SEARCH', 'COLLECTIONS', 'KPIS'
+  const [lang, setLang] = useState('en');
+
+  useEffect(() => {
+    getSavedLanguage().then(setLang);
+  }, []);
+
+  const handleChangeLang = useCallback((code) => {
+    setLang(code);
+    saveLanguage(code);
+  }, []);
 
   useEffect(() => {
     scrollbar.reset();
@@ -379,10 +411,7 @@ export const TodayBeatScreen = ({
   const [outboxCount, setOutboxCount] = useState(0);
   const [syncingOutbox, setSyncingOutbox] = useState(false);
 
-  const currentSalesmanCoords = {
-    latitude: 22.8125,
-    longitude: 70.8355,
-  };
+  const [liveCoords, setLiveCoords] = useState(null);
 
   const fetchAllData = async () => {
     setLoading(true);
@@ -402,11 +431,12 @@ export const TodayBeatScreen = ({
       console.warn('Could not fetch routes:', e.message);
     }
 
-    // 2. Fetch Shops (with offline cache fallback)
+    // 2. Fetch Shops using real GPS if available (never sends fake Morbi coordinates)
     try {
-      const shopRes = await mobileAPI.get(
-        `/shops?salesmanLat=${currentSalesmanCoords.latitude}&salesmanLng=${currentSalesmanCoords.longitude}`
-      );
+      const gpsQuery = liveCoords
+        ? `?salesmanLat=${liveCoords.latitude}&salesmanLng=${liveCoords.longitude}`
+        : '';
+      const shopRes = await mobileAPI.get(`/shops${gpsQuery}`);
       if (shopRes.data?.success) {
         setShops(shopRes.data.shops || []);
         await saveLocalShops(shopRes.data.shops || [], allRoutes);
@@ -463,7 +493,7 @@ export const TodayBeatScreen = ({
     if (res.syncedOrders > 0 || res.syncedPayments > 0 || res.syncedVisits > 0) {
       Alert.alert(
         'Offline Outbox Synced! 🚀',
-        `Successfully synced ${res.syncedOrders} orders, ${res.syncedPayments} payments, and ${res.syncedVisits} visits to Morbi Central Dispatch!`
+        `Successfully synced ${res.syncedOrders} orders, ${res.syncedPayments} payments, and ${res.syncedVisits} visits!`
       );
       await fetchAllData();
     } else if (res.errors.length > 0) {
@@ -547,6 +577,8 @@ export const TodayBeatScreen = ({
       const matchesSearch =
         !q ||
         p.name?.toLowerCase().includes(q) ||
+        p.nameGu?.toLowerCase().includes(q) ||
+        p.nameHi?.toLowerCase().includes(q) ||
         p.brand?.toLowerCase().includes(q) ||
         p.category?.toLowerCase().includes(q) ||
         p.sku?.toLowerCase().includes(q);
@@ -643,14 +675,7 @@ export const TodayBeatScreen = ({
   const cartSkuCount = Object.keys(cart).length;
 
   const handleOpenMap = useCallback((shop) => {
-    const lat = shop.location?.latitude;
-    const lng = shop.location?.longitude;
-    if (lat && lng) {
-      const url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
-      Linking.openURL(url).catch(() => Alert.alert('Error', 'Could not open map navigation'));
-    } else {
-      Alert.alert('Notice', 'No GPS coordinates pinned for this shop.');
-    }
+    openShopInGoogleMaps(shop);
   }, []);
 
   const handleCall = useCallback((phone) => {
@@ -668,10 +693,12 @@ export const TodayBeatScreen = ({
   const handleCheckIn = useCallback(async (shop) => {
     setCheckInLoading(shop._id);
     try {
+      const coords = await getCurrentGpsCoords();
+      setLiveCoords(coords);
       const res = await mobileAPI.post('/visits/check-in', {
         shopId: shop._id,
-        latitude: currentSalesmanCoords.latitude,
-        longitude: currentSalesmanCoords.longitude,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
         isMockLocationDetected: false,
         purpose: 'ORDER_AND_COLLECTION',
         notes: 'In-person beat check-in',
@@ -711,6 +738,7 @@ export const TodayBeatScreen = ({
       return (
         <GridProductCard
           product={item}
+          lang={lang}
           selectedVarIdx={currentVarIdx}
           onSelectVariant={handleSelectVariant}
           qtyInCart={qtyInCart}
@@ -720,7 +748,7 @@ export const TodayBeatScreen = ({
         />
       );
     },
-    [selectedVariants, cart, handleSelectVariant, handleUpdateCart, handleSetDirectQuantity]
+    [lang, selectedVariants, cart, handleSelectVariant, handleUpdateCart, handleSetDirectQuantity]
   );
 
   return (
@@ -785,7 +813,7 @@ export const TodayBeatScreen = ({
         >
           <Text style={styles.outboxSyncText}>
             {syncingOutbox
-              ? '🔄 Syncing records with Morbi Central Warehouse...'
+              ? '🔄 Syncing records with server...'
               : `💾 ${outboxCount} Offline Records Queued • Tap to Sync 🚀`}
           </Text>
         </TouchableOpacity>
@@ -851,15 +879,20 @@ export const TodayBeatScreen = ({
               </View>
             </View>
             <Text style={styles.routeMeta}>
-              Coverage Cities: <Text style={styles.routeMetaBold}>{routeData?.cities?.join(', ') || 'Morbi, Wankaner, Rajkot'}</Text>
+              Coverage Cities:{' '}
+              <Text style={styles.routeMetaBold}>
+                {routeData?.cities?.length > 0
+                  ? routeData.cities.join(', ')
+                  : Array.from(new Set(filteredShops.map((s) => s.city).filter(Boolean))).join(', ') || '—'}
+              </Text>
             </Text>
             <View style={styles.routeDivider} />
             <View style={styles.routeStatsRow}>
               <Text style={styles.routeVisitsText}>
-                Visits Done: <Text style={styles.routeVisitsBold}>4 / {filteredShops.length}</Text>
+                Shops on Beat: <Text style={styles.routeVisitsBold}>{filteredShops.length}</Text>
               </Text>
               <Text style={styles.routeCollectedText}>
-                Collected: ₹{user?.cashInHand ? user.cashInHand.toLocaleString() : '35,000'}
+                Collected: ₹{Number(user?.cashInHand || 0).toLocaleString('en-IN')}
               </Text>
             </View>
           </View>
@@ -927,7 +960,7 @@ export const TodayBeatScreen = ({
             <View style={{ alignItems: 'center', paddingVertical: 40 }}>
               <ActivityIndicator color="#0284c7" size="large" />
               <Text style={{ color: '#94a3b8', fontSize: 12, marginTop: 10 }}>
-                Connecting to Morbi wholesale server...
+                Connecting to server...
               </Text>
             </View>
           ) : filteredShops.length === 0 ? (
@@ -964,6 +997,7 @@ export const TodayBeatScreen = ({
       {activeTab === 'CATALOG' && (
         <FlatList
           data={filteredProducts}
+          extraData={{ lang, cart, selectedVariants }}
           renderItem={renderCatalogItem}
           keyExtractor={(item) => item._id}
           numColumns={2}
@@ -982,11 +1016,31 @@ export const TodayBeatScreen = ({
           }
           ListHeaderComponent={
             <View style={{ marginBottom: 10 }}>
-              <View style={styles.catalogHeader}>
-                <Text style={styles.catalogTitle}>🛍️ Wholesale Product Catalog</Text>
-                <Text style={styles.catalogSubtitle}>
-                  Browse {products.length} bathware items, box packaging & punch orders
-                </Text>
+              <View style={[styles.catalogHeader, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.catalogTitle}>🛍️ Wholesale Product Catalog</Text>
+                  <Text style={styles.catalogSubtitle}>
+                    Browse {products.length} bathware items, box packaging & punch orders
+                  </Text>
+                </View>
+                <View style={{ flexDirection: 'row', backgroundColor: '#0f172a', borderRadius: 10, borderWidth: 1, borderColor: '#1e293b', padding: 2, gap: 2 }}>
+                  {LANGUAGES.map((l) => (
+                    <TouchableOpacity
+                      key={l.code}
+                      onPress={() => handleChangeLang(l.code)}
+                      style={{
+                        paddingHorizontal: 7,
+                        paddingVertical: 4,
+                        borderRadius: 7,
+                        backgroundColor: lang === l.code ? '#0284c7' : 'transparent',
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: '700', color: lang === l.code ? '#ffffff' : '#94a3b8' }}>
+                        {l.short}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
               </View>
 
               {/* Search Bar */}
@@ -997,7 +1051,7 @@ export const TodayBeatScreen = ({
                   </View>
                   <TextInput
                     style={styles.searchInputField}
-                    placeholder="Search Astral, Jaquar, bib cocks, basins..."
+                    placeholder="Search product, brand, or SKU..."
                     placeholderTextColor="#64748b"
                     value={catalogSearch}
                     onChangeText={setCatalogSearch}
@@ -1086,7 +1140,7 @@ export const TodayBeatScreen = ({
               </View>
               <TextInput
                 style={styles.searchInputField}
-                placeholder="Search all shops (e.g. Radhe, Krishna, Morbi)..."
+                placeholder="Search shops by name, owner, phone, or city..."
                 placeholderTextColor="#64748b"
                 value={phoneSearchQuery}
                 onChangeText={setPhoneSearchQuery}
@@ -1119,7 +1173,7 @@ export const TodayBeatScreen = ({
                     Prop: {s.ownerName} • 📞 {s.phone}
                   </Text>
                   <Text style={styles.phoneShopCity}>
-                    📍 {s.address}, {s.city || 'Morbi'}
+                    📍 {[s.address, s.city].filter(Boolean).join(', ') || '—'}
                   </Text>
                 </View>
                 <View style={styles.offBeatBadge}>
@@ -1170,7 +1224,7 @@ export const TodayBeatScreen = ({
             payments.map((p) => (
               <View key={p._id} style={styles.receiptCard}>
                 <View style={styles.receiptHeader}>
-                  <Text style={styles.receiptNum}>{p.receiptNumber || 'RCP-2026-0001'}</Text>
+                  <Text style={styles.receiptNum}>{p.receiptNumber || '—'}</Text>
                   <Text style={styles.receiptMode}>
                     {p.mode} {p.chequeNumber ? `(#${p.chequeNumber})` : ''}
                   </Text>
@@ -1191,55 +1245,67 @@ export const TodayBeatScreen = ({
       {/* ========================================================================= */}
       {/* TAB 5: KPIS & DAILY TARGETS */}
       {/* ========================================================================= */}
-      {activeTab === 'KPIS' && (
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          {...scrollbar.scrollHandlers}
-        >
-          <View style={styles.kpiCard}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <Text style={styles.kpiTitle}>🏆 Daily Field Sales Target</Text>
-              <View style={styles.kpiTierBadge}>
-                <Text style={styles.kpiTierText}>Top Performer</Text>
+      {activeTab === 'KPIS' && (() => {
+        const totalCollected = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+        const visitedTodayCount = shops.filter((s) => {
+          if (!s.lastVisitedAt) return false;
+          const d = new Date(s.lastVisitedAt);
+          const now = new Date();
+          return (
+            d.getDate() === now.getDate() &&
+            d.getMonth() === now.getMonth() &&
+            d.getFullYear() === now.getFullYear()
+          );
+        }).length;
+        const visitPct = shops.length > 0 ? Math.min(100, Math.round((visitedTodayCount / shops.length) * 100)) : 0;
+        const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+        const newShopsThisWeek = shops.filter(
+          (s) => s.createdAt && new Date(s.createdAt).getTime() >= weekAgo
+        ).length;
+
+        return (
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            {...scrollbar.scrollHandlers}
+          >
+            <View style={styles.kpiCard}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <Text style={styles.kpiTitle}>🏆 Live Field Sales Summary</Text>
+                <View style={styles.kpiTierBadge}>
+                  <Text style={styles.kpiTierText}>Live</Text>
+                </View>
+              </View>
+
+              {/* Progress 1: Shop Visits */}
+              <View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <Text style={styles.kpiProgressLabel}>Shops Visited Today</Text>
+                  <Text style={styles.kpiProgressValue}>
+                    {visitedTodayCount} / {shops.length} Shops ({visitPct}%)
+                  </Text>
+                </View>
+                <View style={styles.kpiProgressBarBg}>
+                  <View style={[styles.kpiProgressBarFill, { width: `${visitPct}%`, backgroundColor: '#0284c7' }]} />
+                </View>
               </View>
             </View>
 
-            {/* Progress 1: Collection */}
-            <View style={{ marginBottom: 12 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                <Text style={styles.kpiProgressLabel}>Cash Collection Target</Text>
-                <Text style={styles.kpiProgressValue}>₹35,000 / ₹50,000 (70%)</Text>
+            {/* Quick Live Metrics Grid */}
+            <View style={styles.kpiGrid}>
+              <View style={styles.kpiMetricCard}>
+                <Text style={styles.kpiMetricLabel}>Collections Today</Text>
+                <Text style={styles.kpiMetricValue}>
+                  ₹{totalCollected.toLocaleString('en-IN')} ({payments.length})
+                </Text>
               </View>
-              <View style={styles.kpiProgressBarBg}>
-                <View style={[styles.kpiProgressBarFill, { width: '70%', backgroundColor: '#10b981' }]} />
-              </View>
-            </View>
-
-            {/* Progress 2: Shop Visits */}
-            <View>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
-                <Text style={styles.kpiProgressLabel}>In-Person Shop Visits</Text>
-                <Text style={styles.kpiProgressValue}>4 / {filteredShops.length || 6} Shops (66%)</Text>
-              </View>
-              <View style={styles.kpiProgressBarBg}>
-                <View style={[styles.kpiProgressBarFill, { width: '66%', backgroundColor: '#0284c7' }]} />
+              <View style={styles.kpiMetricCard}>
+                <Text style={styles.kpiMetricLabel}>New Shops (7 Days)</Text>
+                <Text style={styles.kpiMetricValue}>{newShopsThisWeek} Shops</Text>
               </View>
             </View>
-          </View>
-
-          {/* Quick Metrics Grid */}
-          <View style={styles.kpiGrid}>
-            <View style={styles.kpiMetricCard}>
-              <Text style={styles.kpiMetricLabel}>Phone Orders Taken</Text>
-              <Text style={styles.kpiMetricValue}>2 Remote</Text>
-            </View>
-            <View style={styles.kpiMetricCard}>
-              <Text style={styles.kpiMetricLabel}>New Shops Onboarded</Text>
-              <Text style={styles.kpiMetricValue}>3 this week</Text>
-            </View>
-          </View>
-        </ScrollView>
-      )}
+          </ScrollView>
+        );
+      })()}
       <AutoHideScrollbar {...scrollbar.scrollbarProps} />
       </View>
 

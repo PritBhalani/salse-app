@@ -3,6 +3,8 @@ import {
   StatusBar,
   StyleSheet,
   View,
+  Text,
+  TouchableOpacity,
   Platform,
   ActivityIndicator,
   Alert,
@@ -72,7 +74,62 @@ function SafeShell({ children, centered = false }) {
   );
 }
 
-export default function App() {
+// Crash-guard ErrorBoundary so any unexpected JS error shows a clean recovery screen
+// instead of closing the app repeatedly.
+class AppErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+
+  static getDerivedStateFromError(error) {
+    return {
+      hasError: true,
+      errorMessage: error?.message || 'Unexpected error occurred',
+    };
+  }
+
+  componentDidCatch(error) {
+    console.warn('AppErrorBoundary caught error:', error?.message);
+  }
+
+  handleRecover = () => {
+    this.setState({ hasError: false, errorMessage: '' });
+  };
+
+  handleSafeReload = () => {
+    if (Platform.OS !== 'web' && Updates.isEnabled) {
+      Updates.reloadAsync().catch(() => this.handleRecover());
+    } else {
+      this.handleRecover();
+    }
+  };
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <View style={styles.errorContainer}>
+          <StatusBar barStyle="light-content" backgroundColor="#090d16" />
+          <Text style={styles.errorTitle}>Something went wrong</Text>
+          <Text style={styles.errorMessage} numberOfLines={4}>
+            {this.state.errorMessage}
+          </Text>
+          <TouchableOpacity style={styles.errorBtn} onPress={this.handleRecover}>
+            <Text style={styles.errorBtnText}>Try Again</Text>
+          </TouchableOpacity>
+          {Platform.OS !== 'web' && Updates.isEnabled && (
+            <TouchableOpacity style={styles.errorBtnSecondary} onPress={this.handleSafeReload}>
+              <Text style={styles.errorBtnSecondaryText}>Reload App</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function AppContent() {
   const [currentUser, setCurrentUser] = useState(null);
   const [currentScreen, setCurrentScreen] = useState('TODAY_BEAT');
   const [selectedShop, setSelectedShop] = useState(null);
@@ -80,43 +137,62 @@ export default function App() {
   const otaCheckingRef = useRef(false);
   const otaPromptedRef = useRef(false);
 
-  // Silent background OTA check for EAS Updates (no Play Store needed)
+  // Safe delayed background OTA check for EAS Updates (no Play Store needed)
   useEffect(() => {
     if (__DEV__ || Platform.OS === 'web' || !Updates.isEnabled) return;
+    if (initializingSession) return;
+
+    let cancelled = false;
+    let startupTimer = null;
 
     const checkForOtaUpdate = async () => {
-      if (otaCheckingRef.current || otaPromptedRef.current) return;
+      if (cancelled || otaCheckingRef.current || otaPromptedRef.current) return;
+      if (AppState.currentState && AppState.currentState !== 'active') return;
       otaCheckingRef.current = true;
       try {
         const result = await Updates.checkForUpdateAsync();
-        if (result.isAvailable) {
-          await Updates.fetchUpdateAsync();
-          otaPromptedRef.current = true;
-          Alert.alert(
-            'App Update Ready',
-            'A new update has been downloaded. Restart the app now to apply the latest changes.',
-            [
-              { text: 'Later', style: 'cancel' },
-              {
-                text: 'Restart Now',
-                onPress: () => Updates.reloadAsync().catch(() => {}),
+        if (!result?.isAvailable || cancelled) return;
+
+        const fetchRes = await Updates.fetchUpdateAsync();
+        // Only prompt if a brand-new update bundle was actually downloaded
+        if (!fetchRes?.isNew || cancelled) return;
+
+        otaPromptedRef.current = true;
+        Alert.alert(
+          'App Update Ready',
+          'A new update has been downloaded. Restart now to apply it, or choose Later to apply automatically next time you open the app.',
+          [
+            { text: 'Later', style: 'cancel' },
+            {
+              text: 'Restart Now',
+              onPress: () => {
+                // Delay slightly so Android finishes closing the native Alert dialog before reloadAsync
+                setTimeout(() => {
+                  Updates.reloadAsync().catch(() => {});
+                }, 350);
               },
-            ]
-          );
-        }
+            },
+          ],
+          { cancelable: true }
+        );
       } catch {
-        // Offline or dev build without manifest — ignore silently
+        // Offline or incompatible update — ignore silently so app never crashes
       } finally {
         otaCheckingRef.current = false;
       }
     };
 
-    checkForOtaUpdate();
+    // Wait briefly after startup so we don't race with expo-updates ON_LOAD check or session restore
+    startupTimer = setTimeout(checkForOtaUpdate, 2500);
     const sub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active') checkForOtaUpdate();
     });
-    return () => sub.remove();
-  }, []);
+    return () => {
+      cancelled = true;
+      if (startupTimer) clearTimeout(startupTimer);
+      sub.remove();
+    };
+  }, [initializingSession]);
 
   // Restore persistent login session on startup (works with or without internet)
   useEffect(() => {
@@ -246,6 +322,14 @@ export default function App() {
   );
 }
 
+export default function App() {
+  return (
+    <AppErrorBoundary>
+      <AppContent />
+    </AppErrorBoundary>
+  );
+}
+
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
@@ -254,5 +338,49 @@ const styles = StyleSheet.create({
   screenContainer: {
     flex: 1,
     backgroundColor: '#090d16',
+  },
+  errorContainer: {
+    flex: 1,
+    backgroundColor: '#090d16',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  errorTitle: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginBottom: 8,
+  },
+  errorMessage: {
+    color: '#94a3b8',
+    fontSize: 12,
+    textAlign: 'center',
+    marginBottom: 20,
+    lineHeight: 18,
+  },
+  errorBtn: {
+    backgroundColor: '#0284c7',
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 12,
+    marginBottom: 10,
+  },
+  errorBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: 'bold',
+  },
+  errorBtnSecondary: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  errorBtnSecondaryText: {
+    color: '#cbd5e1',
+    fontSize: 12,
+    fontWeight: '600',
   },
 });

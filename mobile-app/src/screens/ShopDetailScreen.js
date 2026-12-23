@@ -14,6 +14,13 @@ import {
 } from 'react-native';
 import { mobileAPI } from '../config/api';
 import { AutoHideScrollbar, useAutoHideScrollbar } from '../components/AutoHideScrollbar';
+import {
+  getCurrentGpsCoords,
+  isDemoCoordinates,
+  isValidCoords,
+  openShopInGoogleMaps,
+  parseGoogleMapsCoords,
+} from '../utils/locationHelper';
 
 export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment }) => {
   const scrollbar = useAutoHideScrollbar();
@@ -23,6 +30,8 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
   const [activeTab, setActiveTab] = useState('ORDERS'); // 'ORDERS' or 'PAYMENTS'
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [pinningGps, setPinningGps] = useState(false);
+  const [mapsLinkInput, setMapsLinkInput] = useState('');
 
   // Edit form state
   const [editForm, setEditForm] = useState({
@@ -32,8 +41,8 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
     altPhone: '',
     address: '',
     city: '',
-    latitude: 22.8123,
-    longitude: 70.8354,
+    latitude: null,
+    longitude: null,
   });
 
   const fetchShopDetails = async () => {
@@ -107,34 +116,68 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
   }, [orders, payments]);
 
   const handleOpenEdit = () => {
+    const rawLat = currentShop.location?.latitude;
+    const rawLng = currentShop.location?.longitude;
+    const hasRealPin = isValidCoords(rawLat, rawLng) && !isDemoCoordinates(rawLat, rawLng);
     setEditForm({
       shopName: currentShop.shopName || '',
       ownerName: currentShop.ownerName || '',
       phone: currentShop.phone || '',
       altPhone: currentShop.altPhone || '',
       address: currentShop.address || '',
-      city: currentShop.city || 'Morbi',
-      latitude: currentShop.location?.latitude || 22.8123,
-      longitude: currentShop.location?.longitude || 70.8354,
+      city: currentShop.city || '',
+      latitude: hasRealPin ? rawLat : null,
+      longitude: hasRealPin ? rawLng : null,
     });
+    setMapsLinkInput('');
     setEditModalVisible(true);
   };
 
-  const handleRepinGps = () => {
-    const lat = 22.8128;
-    const lng = 70.8358;
+  const handleRepinGps = async () => {
+    setPinningGps(true);
+    try {
+      const live = await getCurrentGpsCoords();
+      setEditForm((prev) => ({
+        ...prev,
+        latitude: live.latitude,
+        longitude: live.longitude,
+      }));
+      Alert.alert('Live GPS Captured', `Updated real coordinates:\nLat: ${live.latitude}, Lng: ${live.longitude}`);
+    } catch (err) {
+      Alert.alert('GPS Error', err.message || 'Could not acquire live GPS location.');
+    } finally {
+      setPinningGps(false);
+    }
+  };
+
+  const handleApplyMapsLink = () => {
+    const parsed = parseGoogleMapsCoords(mapsLinkInput);
+    if (!parsed) {
+      Alert.alert('Invalid Location', 'Paste a Google Maps link or coordinates like "22.3039, 70.8022".');
+      return;
+    }
     setEditForm((prev) => ({
       ...prev,
-      latitude: lat,
-      longitude: lng,
+      latitude: parsed.latitude,
+      longitude: parsed.longitude,
     }));
-    Alert.alert('GPS Location Acquired 📍', `Geofence coordinates updated to ${lat}, ${lng}`);
+    Alert.alert('Location Applied', `Lat: ${parsed.latitude}, Lng: ${parsed.longitude}`);
   };
 
   const handleSaveEdit = async () => {
     if (!editForm.shopName || !editForm.ownerName || !editForm.phone) {
       Alert.alert('Validation', 'Shop Name, Owner Name, and Phone are required.');
       return;
+    }
+
+    let finalLat = editForm.latitude;
+    let finalLng = editForm.longitude;
+    if (mapsLinkInput.trim()) {
+      const parsed = parseGoogleMapsCoords(mapsLinkInput);
+      if (parsed) {
+        finalLat = parsed.latitude;
+        finalLng = parsed.longitude;
+      }
     }
 
     setSavingEdit(true);
@@ -147,8 +190,8 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
         address: editForm.address,
         city: editForm.city,
         location: {
-          latitude: parseFloat(editForm.latitude),
-          longitude: parseFloat(editForm.longitude),
+          latitude: isValidCoords(finalLat, finalLng) ? parseFloat(finalLat) : null,
+          longitude: isValidCoords(finalLat, finalLng) ? parseFloat(finalLng) : null,
         },
       };
 
@@ -184,7 +227,7 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
             {currentShop.shopName}
           </Text>
           <Text style={styles.headerSubtitle}>
-            {currentShop.city || 'Morbi'} • Verified Retailer
+            {currentShop.city ? `${currentShop.city} • ` : ''}Verified Retailer
           </Text>
         </View>
         <TouchableOpacity style={styles.editBtn} onPress={handleOpenEdit}>
@@ -283,11 +326,7 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
             <Text style={styles.contactPillText}>📲 WhatsApp</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.contactPill} onPress={() => {
-            const lat = currentShop.location?.latitude || 22.8123;
-            const lng = currentShop.location?.longitude || 70.8354;
-            Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`);
-          }}>
+          <TouchableOpacity style={styles.contactPill} onPress={() => openShopInGoogleMaps(currentShop)}>
             <Text style={styles.contactPillText}>🗺️ Maps</Text>
           </TouchableOpacity>
         </View>
@@ -519,13 +558,43 @@ export const ShopDetailScreen = ({ shop, onBack, onPunchOrder, onCollectPayment 
                 />
               </View>
 
-              {/* Repin GPS Geofence */}
-              <TouchableOpacity style={styles.repinGpsBtn} onPress={handleRepinGps}>
-                <Text style={styles.repinGpsText}>📍 Re-Pin Current GPS Coordinates</Text>
-                <Text style={styles.repinGpsSub}>
-                  Lat: {editForm.latitude}, Lng: {editForm.longitude}
-                </Text>
+              {/* Repin Live GPS Geofence or Paste Maps Link */}
+              <TouchableOpacity
+                style={styles.repinGpsBtn}
+                onPress={handleRepinGps}
+                disabled={pinningGps}
+              >
+                {pinningGps ? (
+                  <ActivityIndicator color="#38bdf8" size="small" />
+                ) : (
+                  <>
+                    <Text style={styles.repinGpsText}>📡 Capture Real Live GPS Location</Text>
+                    <Text style={styles.repinGpsSub}>
+                      {isValidCoords(editForm.latitude, editForm.longitude)
+                        ? `Pinned: ${editForm.latitude}, ${editForm.longitude}`
+                        : 'No real GPS pin saved yet'}
+                    </Text>
+                  </>
+                )}
               </TouchableOpacity>
+
+              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center', marginTop: 8 }}>
+                <TextInput
+                  style={[styles.modalInput, { flex: 1, fontSize: 11 }]}
+                  placeholder="Or paste Google Maps link / lat, lng"
+                  placeholderTextColor="#64748b"
+                  value={mapsLinkInput}
+                  onChangeText={setMapsLinkInput}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <TouchableOpacity
+                  style={{ backgroundColor: '#0284c7', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10 }}
+                  onPress={handleApplyMapsLink}
+                >
+                  <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: 'bold' }}>Apply</Text>
+                </TouchableOpacity>
+              </View>
             </ScrollView>
 
             <View style={styles.modalFooter}>

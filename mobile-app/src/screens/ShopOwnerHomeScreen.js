@@ -21,7 +21,13 @@ import { BASE_URL, mobileAPI } from '../config/api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AutoHideScrollbar, useAutoHideScrollbar } from '../components/AutoHideScrollbar';
 import { useCatalogImagePrefetch } from '../utils/imagePrefetcher';
-import { getLocalCatalog, getUserSession, saveLocalCatalog } from '../utils/offlineSync';
+import {
+  getLocalCatalog,
+  getLocalShopProfile,
+  getUserSession,
+  saveLocalCatalog,
+  saveLocalShopProfile,
+} from '../utils/offlineSync';
 import {
   getSavedLanguage,
   getLocalizedProductName,
@@ -208,10 +214,15 @@ const RetailerProductCard = React.memo(
   }
 );
 
+// Set to true whenever you want to show credit limit & warnings to shop owners again
+const SHOW_CREDIT_LIMIT = false;
+
 export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
   const insets = useSafeAreaInsets();
   const scrollbar = useAutoHideScrollbar();
-  const [shop, setShop] = useState(null);
+  const [shop, setShop] = useState(() =>
+    user?.shopId && typeof user.shopId === 'object' ? user.shopId : null
+  );
   const [orders, setOrders] = useState([]);
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -251,7 +262,25 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
   const handleChangeLang = useCallback((code) => {
     setLang(code);
     saveLanguage(code);
-  }, []);
+    // If cached catalog doesn't have translated names yet, silently refresh from server
+    if (code === 'gu' || code === 'hi') {
+      const hasAny = catalog.some((p) =>
+        code === 'gu' ? Boolean(p?.nameGu?.trim()) : Boolean(p?.nameHi?.trim())
+      );
+      if (!hasAny) {
+        mobileAPI
+          .get('/products')
+          .then((r) => {
+            if (r.data?.success) {
+              const list = r.data.products || [];
+              setCatalog(list);
+              saveLocalCatalog(list);
+            }
+          })
+          .catch(() => {});
+      }
+    }
+  }, [catalog]);
 
   const handleChangePassword = async () => {
     if (!currentPassword || !newPassword) {
@@ -337,6 +366,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         const sRes = await mobileAPI.get(`/shops/${shopId}`);
         if (sRes.data?.success) {
           setShop(sRes.data.shop);
+          saveLocalShopProfile(sRes.data.shop);
         }
       } catch (err) {
         console.warn('Could not fetch shop profile:', err.message);
@@ -354,6 +384,14 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
 
   useEffect(() => {
     getSavedLanguage().then(setLang);
+    if (user?.shopId) {
+      const expectedId = typeof user.shopId === 'object' ? user.shopId._id : user.shopId;
+      getLocalShopProfile(expectedId).then((cachedShop) => {
+        if (cachedShop) {
+          setShop((prev) => prev || cachedShop);
+        }
+      });
+    }
     getLocalCatalog().then((cached) => {
       if (Array.isArray(cached) && cached.length > 0) {
         setCatalog((prev) => (prev.length === 0 ? cached : prev));
@@ -503,7 +541,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
   };
 
   const totalDue = (shop?.gstBalance || 0) + (shop?.nonGstBalance || 0);
-  const creditLimit = shop?.creditLimit || 150000;
+  const creditLimit = Number(shop?.creditLimit || 0);
   const availableCredit = Math.max(0, creditLimit - totalDue);
   const creditUsagePercent = Math.min(100, Math.round((totalDue / creditLimit) * 100));
 
@@ -786,7 +824,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.shopName} numberOfLines={1}>
-            🏪 {shop?.shopName || 'Shri Krishna Hardware'}
+            🏪 {shop?.shopName || user?.shopId?.shopName || user?.shopName || user?.name || 'Shivam Marketing'}
           </Text>
           <Text style={styles.ownerSubtitle}>
             Owner: {user?.name || 'Retailer'} • Verified B2B Account
@@ -850,6 +888,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
       {activeTab === 'CATALOG' && (
         <FlatList
           data={filteredCatalog}
+          extraData={{ lang, cart, selectedVariants }}
           renderItem={renderCatalogItem}
           keyExtractor={(item) => item._id}
           numColumns={2}
@@ -875,7 +914,9 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
             <View style={{ marginBottom: 10 }}>
               <View style={styles.tabBanner}>
                 <Text style={styles.tabBannerTitle}>🛍️ {t.catalogTitle}</Text>
-                <Text style={styles.tabBannerSubtitle}>{t.catalogSub}</Text>
+                {t.catalogSub ? (
+                  <Text style={styles.tabBannerSubtitle}>{t.catalogSub}</Text>
+                ) : null}
               </View>
 
               {/* Search Catalog */}
@@ -1083,7 +1124,7 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
                 />
               </View>
 
-              {exceedsCredit && (
+              {SHOW_CREDIT_LIMIT && exceedsCredit && (
                 <View style={styles.creditWarnBox}>
                   <Text style={styles.creditWarnText}>
                     ⚠️ {t.creditWarning || 'Order + dues exceeds your credit limit. Warehouse approval may apply.'}
@@ -1301,22 +1342,24 @@ export const ShopOwnerHomeScreen = ({ user, onLogout }) => {
             </View>
           </View>
 
-          {/* Credit Limit & Health Gauge Card */}
-          <View style={styles.creditCard}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <Text style={styles.creditTitle}>💳 {t.creditHealth}</Text>
-              <Text style={styles.creditLimitTotal}>Limit: ₹{creditLimit.toLocaleString()}</Text>
-            </View>
+          {/* Credit Limit & Health Gauge Card (hidden while SHOW_CREDIT_LIMIT is false) */}
+          {SHOW_CREDIT_LIMIT && (
+            <View style={styles.creditCard}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <Text style={styles.creditTitle}>💳 {t.creditHealth}</Text>
+                <Text style={styles.creditLimitTotal}>Limit: ₹{creditLimit.toLocaleString()}</Text>
+              </View>
 
-            <View style={styles.progressBarBg}>
-              <View style={[styles.progressBarFill, { width: `${creditUsagePercent}%` }]} />
-            </View>
+              <View style={styles.progressBarBg}>
+                <View style={[styles.progressBarFill, { width: `${creditUsagePercent}%` }]} />
+              </View>
 
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-              <Text style={styles.creditMeta}>Used: ₹{totalDue.toLocaleString()} ({creditUsagePercent}%)</Text>
-              <Text style={styles.creditAvailable}>Available: ₹{availableCredit.toLocaleString()}</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+                <Text style={styles.creditMeta}>Used: ₹{totalDue.toLocaleString()} ({creditUsagePercent}%)</Text>
+                <Text style={styles.creditAvailable}>Available: ₹{availableCredit.toLocaleString()}</Text>
+              </View>
             </View>
-          </View>
+          )}
 
           {/* Unified Account Statement & Outstanding Balance */}
           <View style={styles.duesCard}>
